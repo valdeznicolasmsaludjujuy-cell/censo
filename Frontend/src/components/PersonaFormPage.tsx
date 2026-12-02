@@ -1,0 +1,1254 @@
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { toast } from "sonner";
+import { getSession, hasPermiso, isAdmin } from "@/lib/auth";
+import { compareSpanish, sortSelectOptions } from "@/lib/catalogs";
+import { formatIsoDate } from "@/lib/utils";
+import {
+  ApiError,
+  agrupamientosApi,
+  categoriasApi,
+  dependenciasApi,
+  direccionesApi,
+  escalafonesApi,
+  funcionesApi,
+  personasApi,
+  relacionesLaboralesApi,
+  secretariasApi,
+  sectoresApi,
+  tiposNovedadApi,
+  titulosApi,
+  udosApi,
+  unidadesApi,
+  type Categoria,
+  type Legajo,
+  type LegajoRequest,
+  type NovedadRequest,
+  type Persona,
+  type PersonaRequest,
+} from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+type FormState = {
+  apellidoNombre: string;
+  dni: string;
+  cuil: string;
+  sexo: string;
+  fechaNacimiento: string;
+  titulo: string;
+  idTitulo: string;
+  idUdo: string;
+  idSecretaria: string;
+  idDireccion: string;
+  idUnidad: string;
+  idSector: string;
+  idRelacionLaboral: string;
+  idEscalafon: string;
+  idCategoria: string;
+  idAgrupamiento: string;
+  idFuncion: string;
+  idDependencia: string;
+};
+
+type FieldName = keyof FormState;
+type Option = { value: string; label: string };
+type OptionName = Exclude<FieldName, "idCategoria"> | "idTipoNovedad";
+type Options = Record<OptionName, Option[]>;
+type Errors = Partial<Record<FieldName, string>>;
+type NovedadField = "idTipoNovedad" | "fechaDesde" | "fechaHasta";
+type NovedadForm = {
+  key: string;
+  idNovedad?: number;
+  idTipoNovedad: string;
+  fechaDesde: string;
+  fechaHasta: string;
+  observaciones: string;
+};
+type NovedadErrors = Record<string, Partial<Record<NovedadField, string>>>;
+
+const empty: FormState = {
+  apellidoNombre: "",
+  dni: "",
+  cuil: "",
+  sexo: "",
+  fechaNacimiento: "",
+  titulo: "",
+  idTitulo: "",
+  idUdo: "",
+  idSecretaria: "",
+  idDireccion: "",
+  idUnidad: "",
+  idSector: "",
+  idRelacionLaboral: "",
+  idEscalafon: "",
+  idCategoria: "",
+  idAgrupamiento: "",
+  idFuncion: "",
+  idDependencia: "",
+};
+
+const emptyOptions: Options = {
+  apellidoNombre: [],
+  dni: [],
+  cuil: [],
+  sexo: [],
+  fechaNacimiento: [],
+  titulo: [],
+  idTitulo: [],
+  idUdo: [],
+  idSecretaria: [],
+  idDireccion: [],
+  idUnidad: [],
+  idSector: [],
+  idRelacionLaboral: [],
+  idEscalafon: [],
+  idAgrupamiento: [],
+  idFuncion: [],
+  idDependencia: [],
+  idTipoNovedad: [],
+};
+
+const fieldNames: FieldName[] = Object.keys(empty) as FieldName[];
+const inputClass =
+  "border-[#30394B] bg-[#111827] text-slate-100 placeholder:text-slate-500 disabled:bg-[#0D1422] disabled:text-slate-500";
+const selectClass =
+  "border-[#30394B] bg-[#111827] text-slate-100 disabled:bg-[#0D1422] disabled:text-slate-500";
+
+function optionList<T extends object>(
+  rows: T[],
+  idKey: keyof T,
+  labelKey: keyof T,
+  labelFor?: (row: T) => string,
+): Option[] {
+  return sortSelectOptions(
+    rows.map((row) => ({
+      value: String(row[idKey]),
+      label: labelFor ? labelFor(row) : String(row[labelKey] ?? ""),
+    })),
+  );
+}
+
+function relationId<T extends object>(relation: T | null | undefined, idKey: keyof T): string {
+  const value = relation?.[idKey];
+  return typeof value === "number" ? String(value) : "";
+}
+
+function validate(form: FormState): Errors {
+  const errors: Errors = {};
+  if (!form.apellidoNombre.trim()) errors.apellidoNombre = "El apellido y nombre es obligatorio";
+  else if (form.apellidoNombre.trim().length > 255) errors.apellidoNombre = "Máximo 255 caracteres";
+  if (!/^\d{8}$/.test(form.dni)) errors.dni = "El DNI debe tener exactamente 8 dígitos";
+  if (form.cuil && !isValidCuil(form.cuil)) {
+    errors.cuil = "El CUIL debe tener exactamente 11 dígitos";
+  }
+  if (form.fechaNacimiento && form.fechaNacimiento > new Date().toISOString().slice(0, 10)) {
+    errors.fechaNacimiento = "La fecha de nacimiento no puede ser futura";
+  }
+  return errors;
+}
+
+function validateNovedades(novedades: NovedadForm[]): NovedadErrors {
+  const errors: NovedadErrors = {};
+  for (const novedad of novedades) {
+    const itemErrors: Partial<Record<NovedadField, string>> = {};
+    if (!novedad.idTipoNovedad) itemErrors.idTipoNovedad = "Seleccioná el tipo de novedad";
+    if (!novedad.fechaDesde) itemErrors.fechaDesde = "La fecha desde es obligatoria";
+    if (!novedad.fechaHasta) itemErrors.fechaHasta = "La fecha hasta es obligatoria";
+    if (novedad.fechaDesde && novedad.fechaHasta && novedad.fechaHasta < novedad.fechaDesde) {
+      itemErrors.fechaHasta = "La fecha hasta no puede ser anterior a la fecha desde";
+    }
+    if (Object.keys(itemErrors).length > 0) errors[novedad.key] = itemErrors;
+  }
+  return errors;
+}
+
+function isValidCuil(value: string): boolean {
+  return /^\d{11}$/.test(value);
+}
+
+function idOrUndefined(value: string): number | undefined {
+  return value ? Number(value) : undefined;
+}
+
+function countCalendarDaysInclusive(fechaDesde: string, fechaHasta: string): number | null {
+  if (!fechaDesde || !fechaHasta || fechaHasta < fechaDesde) return null;
+  const desde = Date.parse(`${fechaDesde}T00:00:00Z`);
+  const hasta = Date.parse(`${fechaHasta}T00:00:00Z`);
+  return Number.isFinite(desde) && Number.isFinite(hasta)
+    ? Math.floor((hasta - desde) / 86_400_000) + 1
+    : null;
+}
+
+function toRequest(form: FormState, novedades: NovedadForm[]): PersonaRequest {
+  const legajo: LegajoRequest = {
+    idUdo: idOrUndefined(form.idUdo),
+    idSecretaria: idOrUndefined(form.idSecretaria),
+    idDireccion: idOrUndefined(form.idDireccion),
+    idUnidad: idOrUndefined(form.idUnidad),
+    idSector: idOrUndefined(form.idSector),
+    idRelacionLaboral: idOrUndefined(form.idRelacionLaboral),
+    idCategoria: idOrUndefined(form.idCategoria),
+    idAgrupamiento: idOrUndefined(form.idAgrupamiento),
+    idFuncion: idOrUndefined(form.idFuncion),
+    idDependencia: idOrUndefined(form.idDependencia),
+    idTitulo: idOrUndefined(form.idTitulo),
+  };
+  const novedadesRequest: NovedadRequest[] = novedades.map((novedad) => ({
+    ...(novedad.idNovedad === undefined ? {} : { idNovedad: novedad.idNovedad }),
+    idTipoNovedad: Number(novedad.idTipoNovedad),
+    fechaDesde: novedad.fechaDesde,
+    fechaHasta: novedad.fechaHasta,
+    observaciones: novedad.observaciones.trim() || undefined,
+  }));
+  return {
+    apellidoNombre: form.apellidoNombre.trim(),
+    dni: form.dni,
+    cuil: form.cuil.replace(/\D/g, "") || undefined,
+    sexo: form.sexo || undefined,
+    fechaNacimiento: form.fechaNacimiento || undefined,
+    titulo: form.titulo || undefined,
+    legajo,
+    novedades: novedadesRequest,
+  };
+}
+
+function formFromLegajo(persona: Persona, legajo?: Legajo): FormState {
+  return {
+    ...empty,
+    apellidoNombre: persona.apellidoNombre || "",
+    dni: persona.dni || "",
+    cuil: (persona.cuil || "").replace(/\D/g, ""),
+    sexo: persona.sexo || "",
+    fechaNacimiento: persona.fechaNacimiento || "",
+    titulo: persona.titulo || "",
+    idUdo: relationId(legajo?.udo, "idUdo"),
+    idSecretaria: relationId(legajo?.secretaria, "idSecretaria"),
+    idDireccion: relationId(legajo?.direccion, "idDireccion"),
+    idUnidad: relationId(legajo?.unidad, "idUnidad"),
+    idSector: relationId(legajo?.sector, "idSector"),
+    idRelacionLaboral: relationId(legajo?.relacionLaboral, "idRelacionLaboral"),
+    idEscalafon: relationId(legajo?.categoria?.escalafon, "idEscalafon"),
+    idCategoria: relationId(legajo?.categoria, "idCategoria"),
+    idAgrupamiento: relationId(legajo?.agrupamiento, "idAgrupamiento"),
+    idFuncion: relationId(legajo?.funcion, "idFuncion"),
+    idDependencia: relationId(legajo?.dependenciaRef, "idDependencia"),
+    idTitulo: relationId(legajo?.titulo, "idTitulo"),
+  };
+}
+
+function PlanillaPage() {
+  const session = getSession();
+  const canWrite = isAdmin(session) || hasPermiso(session, "PERSONAS_WRITE");
+  const canDelete = isAdmin(session) || hasPermiso(session, "PERSONAS_DELETE");
+  const [items, setItems] = useState<Persona[]>([]);
+  const [legajos, setLegajos] = useState<Legajo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<Persona | null>(null);
+  const [form, setForm] = useState<FormState>(empty);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [novedades, setNovedades] = useState<NovedadForm[]>([]);
+  const [loadingNovedades, setLoadingNovedades] = useState(false);
+  const [novedadesReady, setNovedadesReady] = useState(true);
+  const [novedadErrors, setNovedadErrors] = useState<NovedadErrors>({});
+  const [errors, setErrors] = useState<Errors>({});
+  const [options, setOptions] = useState<Options>(emptyOptions);
+  const [catalogsLoading, setCatalogsLoading] = useState(true);
+  const [loadingLevels, setLoadingLevels] = useState({
+    secretarias: false,
+    direcciones: false,
+    unidades: false,
+    sectores: false,
+  });
+  const cascadeRequest = useRef(0);
+  const noveltyRequest = useRef(0);
+  const nextNovedadKey = useRef(0);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const [personas, registrosLegajo] = await Promise.all([
+        personasApi.list(),
+        personasApi.listLegajos(),
+      ]);
+      setItems(personas);
+      setLegajos(registrosLegajo);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar personas");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    let active = true;
+    Promise.all([
+      udosApi.list(),
+      relacionesLaboralesApi.list(),
+      escalafonesApi.list(),
+      categoriasApi.list(),
+      agrupamientosApi.list(),
+      funcionesApi.list(),
+      dependenciasApi.list(),
+      titulosApi.list(),
+      tiposNovedadApi.list(),
+    ])
+      .then(
+        ([
+          udos,
+          relaciones,
+          escalafones,
+          categorias,
+          agrupamientos,
+          funciones,
+          dependencias,
+          titulos,
+          tiposNovedad,
+        ]) => {
+          if (!active) return;
+          setOptions((current) => ({
+            ...current,
+            idUdo: optionList(
+              udos,
+              "idUdo",
+              "descripcion",
+              (udo) => `${udo.codigo} - ${udo.descripcion}`,
+            ),
+            idRelacionLaboral: optionList(relaciones, "idRelacionLaboral", "descripcion"),
+            idEscalafon: optionList(escalafones, "idEscalafon", "descripcion"),
+            idAgrupamiento: optionList(agrupamientos, "idAgrupamiento", "descripcion"),
+            idFuncion: optionList(funciones, "idFuncion", "descripcion"),
+            idDependencia: optionList(dependencias, "idDependencia", "descripcion"),
+            idTitulo: optionList(titulos, "idTitulo", "descripcion"),
+            idTipoNovedad: optionList(tiposNovedad, "idTipoNovedad", "descripcion"),
+          }));
+          setCategorias(categorias);
+        },
+      )
+      .catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : "No se pudieron cargar los catálogos");
+      })
+      .finally(() => {
+        if (active) setCatalogsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const legajoByPersonId = useMemo(() => {
+    const records = new Map<number, Legajo>();
+    for (const legajo of legajos) {
+      const personId = legajo.persona.idPersona;
+      const current = records.get(personId);
+      if (!current || legajo.idLegajo > current.idLegajo) records.set(personId, legajo);
+    }
+    return records;
+  }, [legajos]);
+
+  const categoriasDisponibles = useMemo(
+    () =>
+      optionList(
+        categorias.filter(
+          (categoria) =>
+            String(categoria.escalafon?.idEscalafon ?? "") === form.idEscalafon &&
+            Boolean(form.idEscalafon),
+        ),
+        "idCategoria",
+        "descripcion",
+      ),
+    [categorias, form.idEscalafon],
+  );
+
+  const filtered = useMemo(() => {
+    const search = q.trim().toLowerCase();
+    return items
+      .filter((person) => {
+        const legajo = legajoByPersonId.get(person.idPersona);
+        return (
+          !search ||
+          [
+            person.apellidoNombre,
+            person.dni,
+            person.cuil,
+            legajo?.titulo?.descripcion ?? person.titulo,
+            legajo?.funcion?.descripcion,
+          ].some((value) => (value || "").toLowerCase().includes(search))
+        );
+      })
+      .sort((a, b) => compareSpanish(a.apellidoNombre, b.apellidoNombre));
+  }, [items, legajoByPersonId, q]);
+
+  function set<K extends FieldName>(key: K, value: FormState[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => ({ ...current, [key]: undefined }));
+  }
+
+  function addNovedad() {
+    const key = `nueva-novedad-${++nextNovedadKey.current}`;
+    setNovedades((current) => [
+      ...current,
+      { key, idTipoNovedad: "", fechaDesde: "", fechaHasta: "", observaciones: "" },
+    ]);
+  }
+
+  function updateNovedad(
+    key: string,
+    field: keyof Omit<NovedadForm, "key" | "idNovedad">,
+    value: string,
+  ) {
+    setNovedades((current) =>
+      current.map((novedad) => (novedad.key === key ? { ...novedad, [field]: value } : novedad)),
+    );
+    if (field !== "observaciones") {
+      setNovedadErrors((current) => ({
+        ...current,
+        [key]: { ...current[key], [field]: undefined },
+      }));
+    }
+  }
+
+  function removeNovedad(key: string) {
+    setNovedades((current) => current.filter((novedad) => novedad.key !== key));
+    setNovedadErrors((current) =>
+      Object.fromEntries(Object.entries(current).filter(([itemKey]) => itemKey !== key)),
+    );
+  }
+
+  function openCreate() {
+    cascadeRequest.current += 1;
+    noveltyRequest.current += 1;
+    setLoadingLevels({ secretarias: false, direcciones: false, unidades: false, sectores: false });
+    setEditing(null);
+    setForm(empty);
+    setNovedades([]);
+    setLoadingNovedades(false);
+    setNovedadesReady(true);
+    setNovedadErrors({});
+    setOptions((current) => ({
+      ...current,
+      idSecretaria: [],
+      idDireccion: [],
+      idUnidad: [],
+      idSector: [],
+    }));
+    setErrors({});
+    setOpen(true);
+  }
+
+  async function openEdit(person: Persona) {
+    cascadeRequest.current += 1;
+    const requestId = cascadeRequest.current;
+    const noveltyRequestId = ++noveltyRequest.current;
+    setLoadingLevels({ secretarias: false, direcciones: false, unidades: false, sectores: false });
+    setEditing(person);
+    setForm(formFromLegajo(person));
+    setNovedades([]);
+    setLoadingNovedades(true);
+    setNovedadesReady(false);
+    setNovedadErrors({});
+    setErrors({});
+    setOptions((current) => ({
+      ...current,
+      idSecretaria: [],
+      idDireccion: [],
+      idUnidad: [],
+      idSector: [],
+    }));
+    setOpen(true);
+    try {
+      const [legajo, novedadesRegistradas] = await Promise.all([
+        personasApi.getLegajo(person.idPersona),
+        personasApi.listNovedades(person.idPersona),
+      ]);
+      if (noveltyRequestId === noveltyRequest.current) {
+        setNovedades(
+          novedadesRegistradas.map((novedad) => ({
+            key: `novedad-registrada-${novedad.idNovedad}`,
+            idNovedad: novedad.idNovedad,
+            idTipoNovedad: String(novedad.idTipoNovedad),
+            fechaDesde: novedad.fechaDesde,
+            fechaHasta: novedad.fechaHasta,
+            observaciones: novedad.observaciones || "",
+          })),
+        );
+        setNovedadesReady(true);
+      }
+      if (requestId !== cascadeRequest.current) return;
+      if (!legajo) return;
+      const secretariaOptions = legajo.udo
+        ? optionList(await secretariasApi.list(legajo.udo.idUdo), "idSecretaria", "nombre")
+        : [];
+      const direccionOptions = legajo.secretaria
+        ? optionList(
+            await direccionesApi.list(legajo.secretaria.idSecretaria),
+            "idDireccion",
+            "nombre",
+          )
+        : [];
+      const unidadOptions = legajo.direccion
+        ? optionList(await unidadesApi.list(legajo.direccion.idDireccion), "idUnidad", "nombre")
+        : [];
+      const sectorOptions = legajo.unidad
+        ? optionList(await sectoresApi.list(legajo.unidad.idUnidad), "idSector", "nombre")
+        : [];
+      if (requestId === cascadeRequest.current) {
+        setOptions((current) => ({
+          ...current,
+          idSecretaria: secretariaOptions,
+          idDireccion: direccionOptions,
+          idUnidad: unidadOptions,
+          idSector: sectorOptions,
+        }));
+        setForm(formFromLegajo(person, legajo));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar los datos");
+    } finally {
+      if (noveltyRequestId === noveltyRequest.current) {
+        setLoadingNovedades(false);
+      }
+    }
+  }
+
+  async function changeUdo(value: string) {
+    const requestId = ++cascadeRequest.current;
+    setForm((current) => ({
+      ...current,
+      idUdo: value,
+      idSecretaria: "",
+      idDireccion: "",
+      idUnidad: "",
+      idSector: "",
+    }));
+    setOptions((current) => ({
+      ...current,
+      idSecretaria: [],
+      idDireccion: [],
+      idUnidad: [],
+      idSector: [],
+    }));
+    if (!value) return;
+    setLoadingLevels((current) => ({ ...current, secretarias: true }));
+    try {
+      const rows = await secretariasApi.list(Number(value));
+      if (requestId === cascadeRequest.current) {
+        setOptions((current) => ({
+          ...current,
+          idSecretaria: optionList(rows, "idSecretaria", "nombre"),
+        }));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar las secretarías");
+    } finally {
+      if (requestId === cascadeRequest.current)
+        setLoadingLevels((current) => ({ ...current, secretarias: false }));
+    }
+  }
+
+  async function changeSecretaria(value: string) {
+    const requestId = ++cascadeRequest.current;
+    setForm((current) => ({
+      ...current,
+      idSecretaria: value,
+      idDireccion: "",
+      idUnidad: "",
+      idSector: "",
+    }));
+    setOptions((current) => ({ ...current, idDireccion: [], idUnidad: [], idSector: [] }));
+    if (!value) return;
+    setLoadingLevels((current) => ({ ...current, direcciones: true }));
+    try {
+      const rows = await direccionesApi.list(Number(value));
+      if (requestId === cascadeRequest.current) {
+        setOptions((current) => ({
+          ...current,
+          idDireccion: optionList(rows, "idDireccion", "nombre"),
+        }));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar las direcciones");
+    } finally {
+      if (requestId === cascadeRequest.current)
+        setLoadingLevels((current) => ({ ...current, direcciones: false }));
+    }
+  }
+
+  async function changeDireccion(value: string) {
+    const requestId = ++cascadeRequest.current;
+    setForm((current) => ({ ...current, idDireccion: value, idUnidad: "", idSector: "" }));
+    setOptions((current) => ({ ...current, idUnidad: [], idSector: [] }));
+    if (!value) return;
+    setLoadingLevels((current) => ({ ...current, unidades: true }));
+    try {
+      const rows = await unidadesApi.list(Number(value));
+      if (requestId === cascadeRequest.current) {
+        setOptions((current) => ({ ...current, idUnidad: optionList(rows, "idUnidad", "nombre") }));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar las unidades");
+    } finally {
+      if (requestId === cascadeRequest.current)
+        setLoadingLevels((current) => ({ ...current, unidades: false }));
+    }
+  }
+
+  async function changeUnidad(value: string) {
+    const requestId = ++cascadeRequest.current;
+    setForm((current) => ({ ...current, idUnidad: value, idSector: "" }));
+    setOptions((current) => ({ ...current, idSector: [] }));
+    if (!value) return;
+    setLoadingLevels((current) => ({ ...current, sectores: true }));
+    try {
+      const rows = await sectoresApi.list(Number(value));
+      if (requestId === cascadeRequest.current) {
+        setOptions((current) => ({ ...current, idSector: optionList(rows, "idSector", "nombre") }));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar los sectores");
+    } finally {
+      if (requestId === cascadeRequest.current)
+        setLoadingLevels((current) => ({ ...current, sectores: false }));
+    }
+  }
+
+  function changeEscalafon(value: string) {
+    setForm((current) => ({ ...current, idEscalafon: value, idCategoria: "" }));
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (editing && !novedadesReady) {
+      toast.error(
+        "No se pudieron cargar las novedades; volvé a abrir el registro antes de guardar",
+      );
+      return;
+    }
+    const validationErrors = validate(form);
+    const noveltyValidationErrors = validateNovedades(novedades);
+    if (
+      form.dni &&
+      items.some((person) => person.dni === form.dni && person.idPersona !== editing?.idPersona)
+    ) {
+      validationErrors.dni = "Ya existe una persona con este DNI";
+    }
+    setErrors(validationErrors);
+    setNovedadErrors(noveltyValidationErrors);
+    if (
+      Object.keys(validationErrors).length > 0 ||
+      Object.keys(noveltyValidationErrors).length > 0
+    ) {
+      toast.error("Revisá los campos obligatorios y los datos de las novedades");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (editing) {
+        await personasApi.update(editing.idPersona, toRequest(form, novedades));
+        toast.success("Persona actualizada");
+      } else {
+        await personasApi.create(toRequest(form, novedades));
+        toast.success("Persona creada");
+      }
+      setOpen(false);
+      await load();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.status === 409) {
+          setErrors((current) => ({
+            ...current,
+            [error.message.toLowerCase().includes("cuil") ? "cuil" : "dni"]: error.message,
+          }));
+          toast.error(error.message);
+        } else if (error.campos) {
+          const fieldErrors: Errors = {};
+          const itemErrors: NovedadErrors = {};
+          for (const field of fieldNames) {
+            const message = error.campos[field];
+            if (message) fieldErrors[field] = message;
+          }
+          for (const [path, message] of Object.entries(error.campos)) {
+            const match = /^novedades\[(\d+)\]\.(idTipoNovedad|fechaDesde|fechaHasta)$/.exec(path);
+            if (!match) continue;
+            const novedad = novedades[Number(match[1])];
+            const field = match[2];
+            if (field !== "idTipoNovedad" && field !== "fechaDesde" && field !== "fechaHasta")
+              continue;
+            if (novedad) itemErrors[novedad.key] = { ...itemErrors[novedad.key], [field]: message };
+          }
+          setErrors((current) => ({ ...current, ...fieldErrors }));
+          setNovedadErrors((current) => ({ ...current, ...itemErrors }));
+          toast.error("Revisá los campos marcados");
+        } else {
+          toast.error(error.message);
+        }
+      } else {
+        toast.error(error instanceof Error ? error.message : "No se pudo guardar");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(person: Persona) {
+    if (!confirm(`¿Eliminar a ${person.apellidoNombre}?`)) return;
+    try {
+      await personasApi.remove(person.idPersona);
+      toast.success("Persona eliminada");
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo eliminar");
+    }
+  }
+
+  function renderSelect(
+    label: string,
+    field: FieldName,
+    choices: Option[],
+    placeholder: string,
+    disabled = false,
+    busy = false,
+    onChange?: (value: string) => void,
+  ) {
+    const error = errors[field];
+    return (
+      <div className="space-y-1.5">
+        <Label htmlFor={`p-${field}`} className="text-xs font-medium text-slate-300">
+          {label}
+        </Label>
+        <Select
+          value={form[field] || "__none"}
+          onValueChange={(value) =>
+            onChange
+              ? onChange(value === "__none" ? "" : value)
+              : set(field, value === "__none" ? "" : value)
+          }
+          disabled={disabled || catalogsLoading}
+        >
+          <SelectTrigger
+            id={`p-${field}`}
+            className={selectClass}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `p-${field}-error` : undefined}
+          >
+            <SelectValue placeholder={busy ? "Cargando..." : placeholder} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none">{placeholder}</SelectItem>
+            {sortSelectOptions(choices).map((choice) => (
+              <SelectItem key={choice.value} value={choice.value}>
+                {choice.label || choice.value}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {error && (
+          <p id={`p-${field}-error`} className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  function renderInput(label: string, field: FieldName, props: ComponentProps<typeof Input> = {}) {
+    const error = errors[field];
+    return (
+      <div className="space-y-1.5">
+        <Label htmlFor={`p-${field}`} className="text-xs font-medium text-slate-300">
+          {label}
+        </Label>
+        <Input
+          id={`p-${field}`}
+          value={form[field]}
+          onChange={(event) => set(field, event.target.value)}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `p-${field}-error` : undefined}
+          {...props}
+          className={`${inputClass} ${props.className || ""}`}
+        />
+        {error && (
+          <p id={`p-${field}-error`} className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-4 py-8 sm:px-6 lg:px-10">
+      <div className="mx-auto max-w-7xl">
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
+              Planilla
+            </p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Planilla a completar</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Alta, edición y consulta de personas y legajos.
+            </p>
+          </div>
+          {canWrite && (
+            <Button onClick={openCreate} disabled={catalogsLoading}>
+              <Plus className="h-4 w-4" /> Nueva persona
+            </Button>
+          )}
+        </div>
+
+        <div className="relative mb-4 max-w-sm">
+          <MagnifyingGlass className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            placeholder="Buscar por nombre, DNI, CUIL, título o función..."
+            value={q}
+            onChange={(event) => setQ(event.target.value)}
+          />
+        </div>
+
+        <div className="glass-panel overflow-hidden rounded-2xl border border-border/60">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>UDO presupuestaria</TableHead>
+                <TableHead>Apellido y nombre</TableHead>
+                <TableHead>DNI</TableHead>
+                <TableHead>CUIL</TableHead>
+                <TableHead>Sexo</TableHead>
+                <TableHead>Nacimiento</TableHead>
+                <TableHead>Título</TableHead>
+                <TableHead>Función</TableHead>
+                <TableHead className="w-24 text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
+                    Cargando...
+                  </TableCell>
+                </TableRow>
+              ) : filtered.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
+                    Sin personas
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filtered.map((person) => {
+                  const legajo = legajoByPersonId.get(person.idPersona);
+                  return (
+                    <TableRow key={person.idPersona}>
+                      <TableCell className="max-w-[220px] truncate">
+                        {legajo?.udo
+                          ? [legajo.udo.codigo, legajo.udo.descripcion].filter(Boolean).join(" - ")
+                          : "-"}
+                      </TableCell>
+                      <TableCell className="font-medium">{person.apellidoNombre}</TableCell>
+                      <TableCell>{person.dni || "-"}</TableCell>
+                      <TableCell>{person.cuil || "-"}</TableCell>
+                      <TableCell>{person.sexo || "-"}</TableCell>
+                      <TableCell>{formatIsoDate(person.fechaNacimiento)}</TableCell>
+                      <TableCell className="max-w-[200px] truncate">
+                        {legajo?.titulo?.descripcion || person.titulo || "-"}
+                      </TableCell>
+                      <TableCell className="max-w-[200px] truncate">
+                        {legajo?.funcion?.descripcion || "-"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          {canWrite && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => void openEdit(person)}
+                              aria-label="Editar"
+                            >
+                              <PencilSimple className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {canDelete && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => void remove(person)}
+                              aria-label="Eliminar"
+                            >
+                              <Trash className="h-4 w-4 text-destructive" />
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto border-[#30394B] bg-[#0D1422] text-slate-100 sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl">
+              {editing ? "Editar persona" : "Nueva persona"}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={submit} noValidate className="space-y-5">
+            <section className="grid gap-4 sm:grid-cols-2">
+              <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400 sm:col-span-2">
+                Datos personales
+              </h2>
+              {renderInput("Apellido y nombre *", "apellidoNombre", {
+                maxLength: 255,
+                required: true,
+                className: `${inputClass} sm:col-span-2`,
+              })}
+              {renderInput("DNI *", "dni", {
+                required: true,
+                inputMode: "numeric",
+                maxLength: 8,
+                onChange: (event) => set("dni", event.target.value.replace(/\D/g, "").slice(0, 8)),
+              })}
+              {renderInput("CUIL", "cuil", {
+                inputMode: "numeric",
+                maxLength: 11,
+                placeholder: "11 dígitos",
+                onChange: (event) =>
+                  set("cuil", event.target.value.replace(/\D/g, "").slice(0, 11)),
+              })}
+              {renderSelect(
+                "Sexo",
+                "sexo",
+                [
+                  { value: "M", label: "Masculino" },
+                  { value: "F", label: "Femenino" },
+                ],
+                "Seleccionar",
+              )}
+              {renderInput("Fecha de nacimiento", "fechaNacimiento", {
+                type: "date",
+                max: new Date().toISOString().slice(0, 10),
+              })}
+            </section>
+
+            <section className="grid gap-4 border-t border-[#30394B] pt-5 sm:grid-cols-2">
+              <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400 sm:col-span-2">
+                Datos del legajo
+              </h2>
+              {renderSelect(
+                "UDO presupuestaria",
+                "idUdo",
+                options.idUdo,
+                "Seleccionar",
+                false,
+                false,
+                (value) => void changeUdo(value),
+              )}
+              {renderSelect(
+                "Secretaría",
+                "idSecretaria",
+                options.idSecretaria,
+                form.idUdo ? "Seleccionar" : "Seleccioná primero una UDO",
+                !form.idUdo,
+                loadingLevels.secretarias,
+                (value) => void changeSecretaria(value),
+              )}
+              {renderSelect(
+                "Dirección",
+                "idDireccion",
+                options.idDireccion,
+                form.idSecretaria ? "Seleccionar" : "Seleccioná primero una Secretaría",
+                !form.idSecretaria,
+                loadingLevels.direcciones,
+                (value) => void changeDireccion(value),
+              )}
+              {renderSelect(
+                "Unidad organizativa (Subdirección / Coordinación)",
+                "idUnidad",
+                options.idUnidad,
+                form.idDireccion ? "Seleccionar" : "Seleccioná primero una Dirección",
+                !form.idDireccion,
+                loadingLevels.unidades,
+                (value) => void changeUnidad(value),
+              )}
+              {renderSelect(
+                "Sector",
+                "idSector",
+                options.idSector,
+                form.idUnidad ? "Seleccionar" : "Seleccioná primero una Unidad",
+                !form.idUnidad,
+                loadingLevels.sectores,
+                (value) => set("idSector", value),
+              )}
+              {renderSelect(
+                "Relación laboral",
+                "idRelacionLaboral",
+                options.idRelacionLaboral,
+                "Seleccionar",
+              )}
+              {renderSelect(
+                "Escalafón",
+                "idEscalafon",
+                options.idEscalafon,
+                "Seleccionar",
+                false,
+                false,
+                changeEscalafon,
+              )}
+              {renderSelect(
+                "Categoría",
+                "idCategoria",
+                categoriasDisponibles,
+                !form.idEscalafon
+                  ? "Seleccioná primero un escalafón"
+                  : categoriasDisponibles.length > 0
+                    ? "Seleccionar"
+                    : "No hay categorías para este escalafón",
+                !form.idEscalafon || categoriasDisponibles.length === 0,
+              )}
+              {renderSelect(
+                "Agrupamiento",
+                "idAgrupamiento",
+                options.idAgrupamiento,
+                "Seleccionar",
+              )}
+              {renderSelect(
+                "Título",
+                "idTitulo",
+                options.idTitulo,
+                "Seleccionar",
+                false,
+                false,
+                (value) => {
+                  set("idTitulo", value);
+                  set(
+                    "titulo",
+                    options.idTitulo.find((option) => option.value === value)?.label ?? "",
+                  );
+                },
+              )}
+              {renderSelect("Función", "idFuncion", options.idFuncion, "Seleccionar")}
+              {renderSelect("Dependencia", "idDependencia", options.idDependencia, "Seleccionar")}
+            </section>
+
+            <section className="grid gap-4 border-t border-[#30394B] pt-5 sm:grid-cols-2">
+              <div className="flex items-center justify-between gap-3 sm:col-span-2">
+                <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">
+                  Novedades
+                </h2>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={addNovedad}
+                  disabled={loadingNovedades || (Boolean(editing) && !novedadesReady)}
+                >
+                  <Plus className="mr-2 size-4" aria-hidden="true" />
+                  Agregar novedad
+                </Button>
+              </div>
+              {loadingNovedades ? (
+                <p className="text-sm text-muted-foreground sm:col-span-2">
+                  Cargando novedades registradas...
+                </p>
+              ) : editing && !novedadesReady ? (
+                <p className="text-sm text-destructive sm:col-span-2" role="alert">
+                  No se pudieron cargar las novedades. Cerrá el formulario y volvé a abrirlo antes
+                  de guardar.
+                </p>
+              ) : editing && novedades.length === 0 ? (
+                <p className="text-sm text-muted-foreground sm:col-span-2">
+                  Esta persona no tiene novedades registradas.
+                </p>
+              ) : null}
+              {novedades.map((novedad, index) => {
+                const itemErrors = novedadErrors[novedad.key];
+                const typeId = `p-novedad-${novedad.key}-tipo`;
+                const desdeId = `p-novedad-${novedad.key}-desde`;
+                const hastaId = `p-novedad-${novedad.key}-hasta`;
+                const days = countCalendarDaysInclusive(novedad.fechaDesde, novedad.fechaHasta);
+                return (
+                  <div
+                    key={novedad.key}
+                    className="grid gap-4 rounded-lg border border-[#30394B] bg-[#0D1422]/50 p-4 sm:col-span-2 sm:grid-cols-2"
+                  >
+                    <div className="flex items-center justify-between sm:col-span-2">
+                      <p className="text-sm font-semibold text-slate-200">Novedad {index + 1}</p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Quitar novedad ${index + 1}`}
+                        onClick={() => removeNovedad(novedad.key)}
+                      >
+                        <Trash className="size-4" aria-hidden="true" />
+                      </Button>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={typeId} className="text-xs font-medium text-slate-300">
+                        Tipo de novedad *
+                      </Label>
+                      <Select
+                        value={novedad.idTipoNovedad || "__none"}
+                        onValueChange={(value) =>
+                          updateNovedad(
+                            novedad.key,
+                            "idTipoNovedad",
+                            value === "__none" ? "" : value,
+                          )
+                        }
+                        disabled={catalogsLoading}
+                      >
+                        <SelectTrigger
+                          id={typeId}
+                          className={selectClass}
+                          aria-invalid={Boolean(itemErrors?.idTipoNovedad)}
+                          aria-describedby={
+                            itemErrors?.idTipoNovedad ? `${typeId}-error` : undefined
+                          }
+                        >
+                          <SelectValue placeholder="Seleccionar" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none">Seleccionar</SelectItem>
+                          {sortSelectOptions(options.idTipoNovedad).map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label || option.value}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {itemErrors?.idTipoNovedad && (
+                        <p id={`${typeId}-error`} className="text-xs text-destructive">
+                          {itemErrors.idTipoNovedad}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={desdeId} className="text-xs font-medium text-slate-300">
+                        Fecha desde *
+                      </Label>
+                      <Input
+                        id={desdeId}
+                        type="date"
+                        required
+                        value={novedad.fechaDesde}
+                        onChange={(event) =>
+                          updateNovedad(novedad.key, "fechaDesde", event.target.value)
+                        }
+                        className={inputClass}
+                        aria-invalid={Boolean(itemErrors?.fechaDesde)}
+                        aria-describedby={itemErrors?.fechaDesde ? `${desdeId}-error` : undefined}
+                      />
+                      {itemErrors?.fechaDesde && (
+                        <p id={`${desdeId}-error`} className="text-xs text-destructive">
+                          {itemErrors.fechaDesde}
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={hastaId} className="text-xs font-medium text-slate-300">
+                        Fecha hasta *
+                      </Label>
+                      <Input
+                        id={hastaId}
+                        type="date"
+                        required
+                        min={novedad.fechaDesde || undefined}
+                        value={novedad.fechaHasta}
+                        onChange={(event) =>
+                          updateNovedad(novedad.key, "fechaHasta", event.target.value)
+                        }
+                        className={inputClass}
+                        aria-invalid={Boolean(itemErrors?.fechaHasta)}
+                        aria-describedby={itemErrors?.fechaHasta ? `${hastaId}-error` : undefined}
+                      />
+                      {itemErrors?.fechaHasta && (
+                        <p id={`${hastaId}-error`} className="text-xs text-destructive">
+                          {itemErrors.fechaHasta}
+                        </p>
+                      )}
+                    </div>
+                    <p className="self-end pb-2 text-sm text-slate-300">
+                      Días calendario:{" "}
+                      <span className="font-semibold text-sky-300">
+                        {days ?? "Completá las fechas"}
+                      </span>
+                    </p>
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label
+                        htmlFor={`p-novedad-${novedad.key}-observaciones`}
+                        className="text-xs font-medium text-slate-300"
+                      >
+                        Observaciones
+                      </Label>
+                      <Textarea
+                        id={`p-novedad-${novedad.key}-observaciones`}
+                        value={novedad.observaciones}
+                        onChange={(event) =>
+                          updateNovedad(novedad.key, "observaciones", event.target.value)
+                        }
+                        className={inputClass}
+                        rows={3}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+
+            <DialogFooter className="border-t border-[#30394B] pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                className="border-[#30394B] bg-[#111827] text-slate-200 hover:bg-[#1b2535]"
+                onClick={() => setOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={saving || loadingNovedades || (Boolean(editing) && !novedadesReady)}
+                className="bg-sky-400 text-slate-950 hover:bg-sky-300"
+              >
+                {saving ? "Guardando..." : "Guardar persona"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export { PlanillaPage };

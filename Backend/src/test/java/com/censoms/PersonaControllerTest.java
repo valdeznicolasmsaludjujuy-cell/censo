@@ -1,0 +1,345 @@
+package com.censoms;
+
+import com.censoms.dto.PersonaRequest;
+import com.censoms.dto.LegajoRequest;
+import com.censoms.dto.NovedadRequest;
+import com.censoms.domain.Funcion;
+import com.censoms.domain.Persona;
+import com.censoms.domain.TipoNovedad;
+import com.censoms.domain.Titulo;
+import com.censoms.repository.FuncionRepository;
+import com.censoms.repository.LegajoRepository;
+import com.censoms.repository.NovedadRepository;
+import com.censoms.repository.PersonaRepository;
+import com.censoms.repository.RolRepository;
+import com.censoms.repository.TipoNovedadRepository;
+import com.censoms.repository.TituloRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.security.test.context.support.WithMockUser;
+
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@WithMockUser(authorities = {"PERSONAS_READ", "PERSONAS_WRITE", "PERSONAS_DELETE"})
+class PersonaControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private PersonaRepository repository;
+
+    @Autowired
+    private RolRepository rolRepository;
+
+    @Autowired
+    private LegajoRepository legajoRepository;
+
+    @Autowired
+    private FuncionRepository funcionRepository;
+
+    @Autowired
+    private TituloRepository tituloRepository;
+
+    @Autowired
+    private NovedadRepository novedadRepository;
+
+    @Autowired
+    private TipoNovedadRepository tipoNovedadRepository;
+
+    @BeforeEach
+    void limpiar() {
+        novedadRepository.deleteAll();
+        legajoRepository.deleteAll();
+        repository.deleteAll();
+        funcionRepository.deleteAll();
+        tituloRepository.deleteAll();
+        tipoNovedadRepository.deleteAll();
+    }
+
+    @Test
+    void cicloCompletoDeAltaConsultaYBorrado() throws Exception {
+        PersonaRequest request = new PersonaRequest();
+        request.setApellidoNombre("López, Ana");
+        request.setDni("12345678");
+        request.setCuil("20123456789");
+        request.setSexo("F");
+        request.setFechaNacimiento(LocalDate.of(1990, 5, 20));
+
+        MvcResult resultado = mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dni").value("12345678"))
+                .andReturn();
+
+        JsonNode cuerpo = objectMapper.readTree(resultado.getResponse().getContentAsString());
+        long id = cuerpo.get("idPersona").asLong();
+
+        mockMvc.perform(get("/api/personas/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.apellidoNombre").value("López, Ana"))
+                .andExpect(jsonPath("$.dni").value("12345678"))
+                .andExpect(jsonPath("$.cuil").value("20123456789"))
+                .andExpect(jsonPath("$.sexo").value("F"))
+                .andExpect(jsonPath("$.fechaNacimiento").value("1990-05-20"));
+
+        mockMvc.perform(get("/api/personas/dni/{dni}", "12345678"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/personas"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idPersona").value(id));
+
+        mockMvc.perform(get("/api/personas/{id}", 9999))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/api/personas/{id}", id))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void rechazaSolicitudSinCamposObligatorios() throws Exception {
+        mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.apellidoNombre").exists());
+    }
+
+    @Test
+    @WithMockUser(authorities = {"PERSONAS_READ", "PERSONAS_DELETE"})
+    void usuarioComunPuedeEliminarPeroNoCrearPersonas() throws Exception {
+        Persona persona = repository.save(new Persona("Persona para borrar", "99887766"));
+
+        mockMvc.perform(delete("/api/personas/{id}", persona.getIdPersona()))
+                .andExpect(status().isNoContent());
+        org.junit.jupiter.api.Assertions.assertFalse(repository.existsById(persona.getIdPersona()));
+
+        PersonaRequest request = new PersonaRequest();
+        request.setApellidoNombre("Persona sin permiso de alta");
+        request.setDni("88776655");
+        mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void asignaPermisoDeBorradoAlUsuarioComunSinPermitirleEditar() {
+        com.censoms.domain.Rol usuario = rolRepository.findByCodigo("USUARIO").orElseThrow();
+        java.util.Set<String> permisosUsuario = usuario.getPermisos().stream()
+                .map(com.censoms.domain.Permiso::getCodigo)
+                .collect(java.util.stream.Collectors.toSet());
+        org.junit.jupiter.api.Assertions.assertTrue(permisosUsuario.contains("PERSONAS_DELETE"));
+        org.junit.jupiter.api.Assertions.assertFalse(permisosUsuario.contains("PERSONAS_WRITE"));
+
+        com.censoms.domain.Rol admin = rolRepository.findByCodigo("ADMIN").orElseThrow();
+        org.junit.jupiter.api.Assertions.assertTrue(admin.getPermisos().stream()
+                .anyMatch(permiso -> permiso.getCodigo().equals("PERSONAS_DELETE")));
+    }
+
+    @Test
+    @WithMockUser(authorities = {"PERSONAS_READ"})
+    void usuarioConPermisoDeLecturaPuedeCargarCatalogosDePlanilla() throws Exception {
+        mockMvc.perform(get("/api/agrupamientos")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/funciones")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/relaciones-laborales")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/tipos-novedad")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/titulos")).andExpect(status().isOk());
+    }
+
+    @Test
+    void guardaYConsultaDatosDelLegajoConLaPersona() throws Exception {
+        Funcion funcion = new Funcion();
+        funcion.setDescripcion("Enfermería");
+        funcion = funcionRepository.save(funcion);
+        Titulo titulo = new Titulo();
+        titulo.setDescripcion("Licenciatura en Enfermería");
+        titulo = tituloRepository.save(titulo);
+
+        PersonaRequest request = new PersonaRequest();
+        request.setApellidoNombre("Pérez, Laura");
+        request.setDni("87654321");
+        LegajoRequest legajo = new LegajoRequest();
+        legajo.setIdFuncion(funcion.getIdFuncion());
+        legajo.setIdTitulo(titulo.getIdTitulo());
+        request.setLegajo(legajo);
+
+        MvcResult resultado = mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        long idPersona = objectMapper.readTree(resultado.getResponse().getContentAsString())
+                .get("idPersona").asLong();
+
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.funcion.idFuncion").value(funcion.getIdFuncion()))
+                .andExpect(jsonPath("$.titulo.idTitulo").value(titulo.getIdTitulo()));
+
+        mockMvc.perform(get("/api/legajos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].funcion.descripcion").value("Enfermería"))
+                .andExpect(jsonPath("$[0].titulo.descripcion").value("Licenciatura en Enfermería"));
+
+        mockMvc.perform(delete("/api/personas/{id}", idPersona))
+                .andExpect(status().isNoContent());
+        org.junit.jupiter.api.Assertions.assertTrue(legajoRepository.findAll().isEmpty());
+    }
+
+    @Test
+    void registraVariasNovedadesYCalculaDiasCalendarioIncluyendoAmbasFechas() throws Exception {
+        TipoNovedad tipo = new TipoNovedad();
+        tipo.setDescripcion("Licencia");
+        tipo = tipoNovedadRepository.save(tipo);
+
+        NovedadRequest primera = new NovedadRequest();
+        primera.setIdTipoNovedad(tipo.getIdTipoNovedad());
+        primera.setFechaDesde(LocalDate.of(2026, 2, 10));
+        primera.setFechaHasta(LocalDate.of(2026, 2, 12));
+        primera.setObservaciones("Licencia anual");
+
+        NovedadRequest segunda = new NovedadRequest();
+        segunda.setIdTipoNovedad(tipo.getIdTipoNovedad());
+        segunda.setFechaDesde(LocalDate.of(2026, 3, 5));
+        segunda.setFechaHasta(LocalDate.of(2026, 3, 5));
+        segunda.setObservaciones("Día particular");
+
+        PersonaRequest request = new PersonaRequest();
+        request.setApellidoNombre("Gómez, Julia");
+        request.setDni("11223344");
+        request.setNovedades(List.of(primera, segunda));
+
+        MvcResult resultado = mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        long idPersona = objectMapper.readTree(resultado.getResponse().getContentAsString())
+                .get("idPersona").asLong();
+        List<com.censoms.domain.Novedad> guardadas = novedadRepository.findAll().stream()
+                .sorted(Comparator.comparing(com.censoms.domain.Novedad::getFechaDesde))
+                .toList();
+        org.junit.jupiter.api.Assertions.assertEquals(2, guardadas.size());
+        org.junit.jupiter.api.Assertions.assertEquals(3, guardadas.get(0).getDias());
+        org.junit.jupiter.api.Assertions.assertEquals(primera.getFechaDesde(), guardadas.get(0).getFechaDesde());
+        org.junit.jupiter.api.Assertions.assertEquals(primera.getFechaHasta(), guardadas.get(0).getFechaHasta());
+        org.junit.jupiter.api.Assertions.assertEquals(1, guardadas.get(1).getDias());
+        org.junit.jupiter.api.Assertions.assertEquals(segunda.getFechaDesde(), guardadas.get(1).getFechaDesde());
+        org.junit.jupiter.api.Assertions.assertEquals(segunda.getFechaHasta(), guardadas.get(1).getFechaHasta());
+
+        mockMvc.perform(get("/api/novedades/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].tipoNovedad").value("Licencia"))
+                .andExpect(jsonPath("$[0].fechaDesde").value("2026-02-10"))
+                .andExpect(jsonPath("$[0].dias").value(3))
+                .andExpect(jsonPath("$[0].observaciones").value("Licencia anual"))
+                .andExpect(jsonPath("$[1].dias").value(1));
+
+        mockMvc.perform(delete("/api/personas/{id}", idPersona))
+                .andExpect(status().isNoContent());
+        org.junit.jupiter.api.Assertions.assertTrue(novedadRepository.findAll().isEmpty());
+    }
+
+    @Test
+    void actualizaAgregaYEliminaNovedadesAlActualizarUnaPersona() throws Exception {
+        TipoNovedad tipo = new TipoNovedad();
+        tipo.setDescripcion("Licencia");
+        tipo = tipoNovedadRepository.save(tipo);
+
+        NovedadRequest inicial = new NovedadRequest();
+        inicial.setIdTipoNovedad(tipo.getIdTipoNovedad());
+        inicial.setFechaDesde(LocalDate.of(2026, 1, 10));
+        inicial.setFechaHasta(LocalDate.of(2026, 1, 12));
+        inicial.setObservaciones("Original");
+        NovedadRequest aEliminar = new NovedadRequest();
+        aEliminar.setIdTipoNovedad(tipo.getIdTipoNovedad());
+        aEliminar.setFechaDesde(LocalDate.of(2026, 2, 1));
+        aEliminar.setFechaHasta(LocalDate.of(2026, 2, 2));
+
+        PersonaRequest alta = new PersonaRequest();
+        alta.setApellidoNombre("Gómez, Julia");
+        alta.setDni("11223344");
+        alta.setNovedades(List.of(inicial, aEliminar));
+        MvcResult altaResultado = mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(alta)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long idPersona = objectMapper.readTree(altaResultado.getResponse().getContentAsString())
+                .get("idPersona").asLong();
+
+        List<com.censoms.domain.Novedad> iniciales = novedadRepository.findAll().stream()
+                .sorted(Comparator.comparing(com.censoms.domain.Novedad::getFechaDesde))
+                .toList();
+        long idInicial = iniciales.get(0).getIdNovedad();
+
+        NovedadRequest modificada = new NovedadRequest();
+        modificada.setIdNovedad(idInicial);
+        modificada.setIdTipoNovedad(tipo.getIdTipoNovedad());
+        modificada.setFechaDesde(LocalDate.of(2026, 1, 11));
+        modificada.setFechaHasta(LocalDate.of(2026, 1, 15));
+        modificada.setObservaciones("Actualizada");
+        NovedadRequest nueva = new NovedadRequest();
+        nueva.setIdTipoNovedad(tipo.getIdTipoNovedad());
+        nueva.setFechaDesde(LocalDate.of(2026, 3, 1));
+        nueva.setFechaHasta(LocalDate.of(2026, 3, 1));
+
+        PersonaRequest edicion = new PersonaRequest();
+        edicion.setApellidoNombre("Gómez, Julia");
+        edicion.setDni("11223344");
+        edicion.setNovedades(List.of(modificada, nueva));
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(edicion)))
+                .andExpect(status().isOk());
+
+        List<com.censoms.domain.Novedad> actualizadas = novedadRepository.findAll();
+        org.junit.jupiter.api.Assertions.assertEquals(2, actualizadas.size());
+        com.censoms.domain.Novedad guardada = actualizadas.stream()
+                .filter(novedad -> novedad.getIdNovedad().equals(idInicial))
+                .findFirst()
+                .orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(LocalDate.of(2026, 1, 11), guardada.getFechaDesde());
+        org.junit.jupiter.api.Assertions.assertEquals(LocalDate.of(2026, 1, 15), guardada.getFechaHasta());
+        org.junit.jupiter.api.Assertions.assertEquals("Actualizada", guardada.getObservaciones());
+
+        PersonaRequest eliminarTodas = new PersonaRequest();
+        eliminarTodas.setApellidoNombre("Gómez, Julia");
+        eliminarTodas.setDni("11223344");
+        eliminarTodas.setNovedades(List.of());
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(eliminarTodas)))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertTrue(novedadRepository.findAll().isEmpty());
+    }
+}

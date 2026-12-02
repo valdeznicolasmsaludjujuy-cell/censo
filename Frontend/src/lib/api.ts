@@ -1,0 +1,387 @@
+import { getToken, signOut } from "@/lib/auth";
+
+export const API_URL = import.meta.env["VITE_API_URL"] ?? "http://localhost:8080/api";
+
+export interface ApiErrorBody {
+  status: number;
+  mensaje: string;
+  campos?: Record<string, string> | null;
+  timestamp?: string;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly campos: Record<string, string> | null;
+
+  constructor(body: ApiErrorBody) {
+    super(body.mensaje);
+    this.name = "ApiError";
+    this.status = body.status;
+    this.campos = body.campos ?? null;
+  }
+}
+
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers ?? {}),
+    },
+  });
+
+  if (response.status === 401) {
+    await signOut();
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/auth")) {
+      window.location.href = "/auth";
+    }
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+
+  if (!response.ok) {
+    throw new ApiError(
+      (data as ApiErrorBody | null) ?? {
+        status: response.status,
+        mensaje: response.statusText || "Error inesperado del servidor",
+      },
+    );
+  }
+
+  return data as T;
+}
+
+export interface Persona {
+  idPersona: number;
+  apellidoNombre: string;
+  dni?: string | null;
+  cuil?: string | null;
+  sexo?: string | null;
+  fechaNacimiento?: string | null;
+  titulo?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PersonaRequest {
+  apellidoNombre: string;
+  dni?: string | undefined;
+  cuil?: string | undefined;
+  sexo?: string | undefined;
+  fechaNacimiento?: string | undefined;
+  titulo?: string | undefined;
+  legajo?: LegajoRequest | undefined;
+  novedad?: NovedadRequest | undefined;
+  novedades?: NovedadRequest[] | undefined;
+}
+
+export interface LegajoRequest {
+  idUdo?: number | undefined;
+  idSecretaria?: number | undefined;
+  idDireccion?: number | undefined;
+  idUnidad?: number | undefined;
+  idSector?: number | undefined;
+  idRelacionLaboral?: number | undefined;
+  idCategoria?: number | undefined;
+  idAgrupamiento?: number | undefined;
+  idFuncion?: number | undefined;
+  idDependencia?: number | undefined;
+  idTitulo?: number | undefined;
+}
+
+export interface NovedadRequest {
+  idNovedad?: number | undefined;
+  idTipoNovedad: number;
+  fechaDesde: string;
+  fechaHasta: string;
+  observaciones?: string | undefined;
+}
+
+export interface NovedadResponse {
+  idNovedad: number;
+  idTipoNovedad: number;
+  tipoNovedad: string;
+  fechaDesde: string;
+  fechaHasta: string;
+  dias: number | null;
+  observaciones?: string | null;
+}
+
+export interface Legajo {
+  idLegajo: number;
+  persona: { idPersona: number };
+  controlado: boolean;
+  controladoAt?: string | null;
+  udo?: Udo | null;
+  secretaria?: Secretaria | null;
+  direccion?: Direccion | null;
+  unidad?: UnidadOrganizativa | null;
+  sector?: Sector | null;
+  relacionLaboral?: { idRelacionLaboral: number; descripcion: string } | null;
+  categoria?: Categoria | null;
+  agrupamiento?: { idAgrupamiento: number; descripcion: string } | null;
+  funcion?: { idFuncion: number; descripcion: string } | null;
+  dependenciaRef?: { idDependencia: number } | null;
+  titulo?: { idTitulo: number; descripcion: string } | null;
+}
+
+export const personasApi = {
+  list: () => apiRequest<Persona[]>("/personas"),
+  getById: (id: number) => apiRequest<Persona>(`/personas/${id}`),
+  getByDni: (dni: string) => apiRequest<Persona>(`/personas/dni/${dni}`),
+  getLegajo: (id: number) => apiRequest<Legajo | undefined>(`/legajos/persona/${id}`),
+  listLegajos: () => apiRequest<Legajo[]>("/legajos"),
+  listNovedades: (id: number) => apiRequest<NovedadResponse[]>(`/novedades/persona/${id}`),
+  create: (data: PersonaRequest) =>
+    apiRequest<Persona>("/personas", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: PersonaRequest) =>
+    apiRequest<Persona>(`/personas/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  remove: (id: number) => apiRequest<void>(`/personas/${id}`, { method: "DELETE" }),
+};
+
+export interface Usuario {
+  idUsuario: number;
+  email: string;
+  apellidoNombre: string;
+  enabled: boolean;
+  mustChangePassword: boolean;
+  roles: string[];
+}
+
+export interface UsuarioRequest {
+  email: string;
+  apellidoNombre: string;
+  password?: string | undefined;
+  enabled: boolean;
+  mustChangePassword: boolean;
+  roles: string[];
+}
+
+export interface Rol {
+  idRol: number;
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+  permisos: string[];
+}
+
+export interface Permiso {
+  codigo: string;
+  descripcion: string;
+}
+
+export const adminApi = {
+  usuarios: {
+    list: () => apiRequest<Usuario[]>("/admin/usuarios"),
+    getById: (id: number) => apiRequest<Usuario>(`/admin/usuarios/${id}`),
+    create: (data: UsuarioRequest) =>
+      apiRequest<Usuario>("/admin/usuarios", { method: "POST", body: JSON.stringify(data) }),
+    update: (id: number, data: UsuarioRequest) =>
+      apiRequest<Usuario>(`/admin/usuarios/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    remove: (id: number) => apiRequest<void>(`/admin/usuarios/${id}`, { method: "DELETE" }),
+  },
+  roles: {
+    list: () => apiRequest<Rol[]>("/admin/roles"),
+  },
+  permisos: {
+    list: () => apiRequest<Permiso[]>("/admin/permisos"),
+  },
+};
+
+// Generic catalog
+export interface Catalogo {
+  id: number;
+  descripcion: string;
+  estado: boolean;
+  [k: string]: unknown;
+}
+export interface CatalogoRequest {
+  descripcion: string;
+  estado: boolean;
+}
+export interface Escalafon {
+  idEscalafon: number;
+  descripcion: string;
+  estado: boolean;
+  createdAt?: string | undefined;
+}
+
+function catalogApi(base: string, idField: string) {
+  return {
+    list: () => apiRequest<Array<Record<string, unknown>>>(base),
+    create: (data: CatalogoRequest) =>
+      apiRequest<Record<string, unknown>>(base, { method: "POST", body: JSON.stringify(data) }),
+    update: (id: number, data: CatalogoRequest) =>
+      apiRequest<Record<string, unknown>>(`${base}/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: number) => apiRequest<void>(`${base}/${id}`, { method: "DELETE" }),
+    idField,
+  };
+}
+
+export const agrupamientosApi = catalogApi("/agrupamientos", "idAgrupamiento");
+export const escalafonesApi = catalogApi("/escalafones", "idEscalafon");
+export const funcionesApi = catalogApi("/funciones", "idFuncion");
+export const relacionesLaboralesApi = catalogApi("/relaciones-laborales", "idRelacionLaboral");
+export const tiposNovedadApi = catalogApi("/tipos-novedad", "idTipoNovedad");
+export const titulosApi = catalogApi("/titulos", "idTitulo");
+
+export interface Udo {
+  idUdo: number;
+  codigo: string;
+  descripcion: string;
+  estado: boolean;
+}
+export interface UdoRequest {
+  codigo: string;
+  descripcion: string;
+  estado: boolean;
+}
+export const udosApi = {
+  list: () => apiRequest<Udo[]>("/udos"),
+  create: (data: UdoRequest) =>
+    apiRequest<Udo>("/udos", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: UdoRequest) =>
+    apiRequest<Udo>(`/udos/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  remove: (id: number) => apiRequest<void>(`/udos/${id}`, { method: "DELETE" }),
+};
+
+export interface Secretaria {
+  idSecretaria: number;
+  nombre: string;
+  estado: boolean;
+  udo?: Udo;
+}
+export interface SecretariaRequest {
+  idUdo: number;
+  nombre: string;
+  estado: boolean;
+}
+export const secretariasApi = {
+  list: (idUdo?: number) =>
+    apiRequest<Secretaria[]>(`/secretarias${idUdo ? `?idUdo=${idUdo}` : ""}`),
+  create: (data: SecretariaRequest) =>
+    apiRequest<Secretaria>("/secretarias", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: SecretariaRequest) =>
+    apiRequest<Secretaria>(`/secretarias/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  remove: (id: number) => apiRequest<void>(`/secretarias/${id}`, { method: "DELETE" }),
+};
+
+export interface Direccion {
+  idDireccion: number;
+  nombre: string;
+  estado: boolean;
+  secretaria?: Secretaria;
+}
+export interface DireccionRequest {
+  idSecretaria: number;
+  nombre: string;
+  estado: boolean;
+}
+export const direccionesApi = {
+  list: (idSecretaria?: number) =>
+    apiRequest<Direccion[]>(`/direcciones${idSecretaria ? `?idSecretaria=${idSecretaria}` : ""}`),
+  create: (data: DireccionRequest) =>
+    apiRequest<Direccion>("/direcciones", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: DireccionRequest) =>
+    apiRequest<Direccion>(`/direcciones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  remove: (id: number) => apiRequest<void>(`/direcciones/${id}`, { method: "DELETE" }),
+};
+
+export interface UnidadOrganizativa {
+  idUnidad: number;
+  nombre: string;
+  tipo: string;
+  estado: boolean;
+  direccion?: Direccion;
+}
+export interface UnidadOrganizativaRequest {
+  idDireccion: number;
+  nombre: string;
+  tipo: string;
+  estado: boolean;
+}
+export const unidadesApi = {
+  list: (idDireccion?: number) =>
+    apiRequest<UnidadOrganizativa[]>(
+      `/unidades${idDireccion ? `?idDireccion=${idDireccion}` : ""}`,
+    ),
+  create: (data: UnidadOrganizativaRequest) =>
+    apiRequest<UnidadOrganizativa>("/unidades", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: UnidadOrganizativaRequest) =>
+    apiRequest<UnidadOrganizativa>(`/unidades/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+  remove: (id: number) => apiRequest<void>(`/unidades/${id}`, { method: "DELETE" }),
+};
+
+export interface Sector {
+  idSector: number;
+  nombre: string;
+  estado: boolean;
+  unidad?: UnidadOrganizativa;
+}
+export interface SectorRequest {
+  idUnidad: number;
+  nombre: string;
+  estado: boolean;
+}
+export const sectoresApi = {
+  list: (idUnidad?: number) =>
+    apiRequest<Sector[]>(`/sectores${idUnidad ? `?idUnidad=${idUnidad}` : ""}`),
+  create: (data: SectorRequest) =>
+    apiRequest<Sector>("/sectores", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: SectorRequest) =>
+    apiRequest<Sector>(`/sectores/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  remove: (id: number) => apiRequest<void>(`/sectores/${id}`, { method: "DELETE" }),
+};
+
+export interface Dependencia {
+  idDependencia: number;
+  codigo?: string;
+  descripcion: string;
+  estado: boolean;
+  udo?: Udo;
+}
+export interface DependenciaRequest {
+  codigo?: string;
+  descripcion: string;
+  idUdo: number;
+  estado: boolean;
+}
+export const dependenciasApi = {
+  list: () => apiRequest<Dependencia[]>("/dependencias"),
+  create: (data: DependenciaRequest) =>
+    apiRequest<Dependencia>("/dependencias", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: DependenciaRequest) =>
+    apiRequest<Dependencia>(`/dependencias/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  remove: (id: number) => apiRequest<void>(`/dependencias/${id}`, { method: "DELETE" }),
+};
+
+export interface Categoria {
+  idCategoria: number;
+  descripcion: string;
+  estado: boolean;
+  escalafon?: { idEscalafon: number; descripcion: string };
+}
+export interface CategoriaRequest {
+  idEscalafon: number;
+  descripcion: string;
+  estado: boolean;
+}
+export const categoriasApi = {
+  list: () => apiRequest<Categoria[]>("/categorias"),
+  create: (data: CategoriaRequest) =>
+    apiRequest<Categoria>("/categorias", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: CategoriaRequest) =>
+    apiRequest<Categoria>(`/categorias/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  remove: (id: number) => apiRequest<void>(`/categorias/${id}`, { method: "DELETE" }),
+};

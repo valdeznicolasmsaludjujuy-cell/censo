@@ -1,0 +1,46 @@
+package com.censoms.dto;
+
+public class LegajoRequest {
+
+    private Long idUdo;
+    private Long idSecretaria;
+    private Long idDireccion;
+    private Long idUnidad;
+    private Long idSector;
+    private Long idRelacionLaboral;
+    private Long idCategoria;
+    private Long idAgrupamiento;
+    private Long idFuncion;
+    private Long idDependencia;
+    private Long idTitulo;
+
+    public Long getIdUdo() { return idUdo; }
+    public void setIdUdo(Long idUdo) { this.idUdo = idUdo; }
+    public Long getIdSecretaria() { return idSecretaria; }
+    public void setIdSecretaria(Long idSecretaria) { this.idSecretaria = idSecretaria; }
+    public Long getIdDireccion() { return idDireccion; }
+    public void setIdDireccion(Long idDireccion) { this.idDireccion = idDireccion; }
+    public Long getIdUnidad() { return idUnidad; }
+    public void setIdUnidad(Long idUnidad) { this.idUnidad = idUnidad; }
+    public Long getIdSector() { return idSector; }
+    public void setIdSector(Long idSector) { this.idSector = idSector; }
+    public Long getIdRelacionLaboral() { return idRelacionLaboral; }
+    public void setIdRelacionLaboral(Long idRelacionLaboral) { this.idRelacionLaboral = idRelacionLaboral; }
+    public Long getIdCategoria() { return idCategoria; }
+    public void setIdCategoria(Long idCategoria) { this.idCategoria = idCategoria; }
+    public Long getIdAgrupamiento() { return idAgrupamiento; }
+    public void setIdAgrupamiento(Long idAgrupamiento) { this.idAgrupamiento = idAgrupamiento; }
+    public Long getIdFuncion() { return idFuncion; }
+    public void setIdFuncion(Long idFuncion) { this.idFuncion = idFuncion; }
+    public Long getIdDependencia() { return idDependencia; }
+    public void setIdDependencia(Long idDependencia) { this.idDependencia = idDependencia; }
+    public Long getIdTitulo() { return idTitulo; }
+    public void setIdTitulo(Long idTitulo) { this.idTitulo = idTitulo; }
+
+    public boolean hasValues() {
+        return idUdo != null || idSecretaria != null || idDireccion != null || idUnidad != null
+                || idSector != null || idRelacionLaboral != null || idCategoria != null
+                || idAgrupamiento != null || idFuncion != null || idDependencia != null
+                || idTitulo != null;
+    }
+}
