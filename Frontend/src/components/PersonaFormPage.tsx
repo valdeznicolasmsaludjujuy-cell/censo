@@ -28,6 +28,7 @@ import {
   type PersonaRequest,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -73,9 +74,10 @@ type FormState = {
   idAgrupamiento: string;
   idFuncion: string;
   idDependencia: string;
+  afectado: boolean;
 };
 
-type FieldName = keyof FormState;
+type FieldName = Exclude<keyof FormState, "afectado">;
 type Option = { value: string; label: string };
 type OptionName = Exclude<FieldName, "idCategoria"> | "idTipoNovedad";
 type Options = Record<OptionName, Option[]>;
@@ -110,6 +112,7 @@ const empty: FormState = {
   idAgrupamiento: "",
   idFuncion: "",
   idDependencia: "",
+  afectado: false,
 };
 
 const emptyOptions: Options = {
@@ -133,7 +136,9 @@ const emptyOptions: Options = {
   idTipoNovedad: [],
 };
 
-const fieldNames: FieldName[] = Object.keys(empty) as FieldName[];
+const fieldNames: FieldName[] = Object.keys(empty).filter(
+  (field) => field !== "afectado",
+) as FieldName[];
 const inputClass =
   "border-[#30394B] bg-[#111827] text-slate-100 placeholder:text-slate-500 disabled:bg-[#0D1422] disabled:text-slate-500";
 const selectClass =
@@ -217,6 +222,7 @@ function toRequest(form: FormState, novedades: NovedadForm[]): PersonaRequest {
     idFuncion: idOrUndefined(form.idFuncion),
     idDependencia: idOrUndefined(form.idDependencia),
     idTitulo: idOrUndefined(form.idTitulo),
+    afectado: form.afectado,
   };
   const novedadesRequest: NovedadRequest[] = novedades.map((novedad) => ({
     ...(novedad.idNovedad === undefined ? {} : { idNovedad: novedad.idNovedad }),
@@ -258,6 +264,7 @@ function formFromLegajo(persona: Persona, legajo?: Legajo): FormState {
     idFuncion: relationId(legajo?.funcion, "idFuncion"),
     idDependencia: relationId(legajo?.dependenciaRef, "idDependencia"),
     idTitulo: relationId(legajo?.titulo, "idTitulo"),
+    afectado: legajo?.afectado === true,
   };
 }
 
@@ -548,6 +555,7 @@ function PlanillaPage() {
       idDireccion: "",
       idUnidad: "",
       idSector: "",
+      afectado: value ? current.afectado : false,
     }));
     setOptions((current) => ({
       ...current,
@@ -975,6 +983,25 @@ function PlanillaPage() {
                 false,
                 (value) => void changeUdo(value),
               )}
+              <div className="flex items-start gap-3 rounded-lg border border-[#30394B] bg-[#111827] p-3 sm:col-span-2">
+                <Checkbox
+                  id="p-afectado"
+                  checked={form.afectado}
+                  disabled={!form.idUdo}
+                  onCheckedChange={(checked) =>
+                    setForm((current) => ({ ...current, afectado: checked === true }))
+                  }
+                />
+                <div className="space-y-1">
+                  <Label htmlFor="p-afectado" className="text-sm font-medium text-slate-200">
+                    Afectado
+                  </Label>
+                  <p className="text-xs text-slate-400">
+                    Marcá esta opción para incluir el legajo en el panel Afectados de la UDO
+                    seleccionada.
+                  </p>
+                </div>
+              </div>
               {renderSelect(
                 "Secretaría",
                 "idSecretaria",

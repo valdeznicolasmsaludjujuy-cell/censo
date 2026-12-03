@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
+import { Route as AuthenticatedAfectadosRouteImport } from './routes/_authenticated/afectados'
 import { Route as AuthenticatedControladosRouteImport } from './routes/_authenticated/controlados'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedPlanillaRouteImport } from './routes/_authenticated/planilla'
@@ -43,6 +44,11 @@ const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAfectadosRoute = AuthenticatedAfectadosRouteImport.update({
+  id: '/afectados',
+  path: '/afectados',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedControladosRoute =
   AuthenticatedControladosRouteImport.update({
     id: '/controlados',
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/change-password': typeof ChangePasswordRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/afectados': typeof AuthenticatedAfectadosRoute
   '/controlados': typeof AuthenticatedControladosRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/planilla': typeof AuthenticatedPlanillaRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/change-password': typeof ChangePasswordRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/afectados': typeof AuthenticatedAfectadosRoute
   '/controlados': typeof AuthenticatedControladosRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/planilla': typeof AuthenticatedPlanillaRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/change-password': typeof ChangePasswordRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
+  '/_authenticated/afectados': typeof AuthenticatedAfectadosRoute
   '/_authenticated/controlados': typeof AuthenticatedControladosRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/planilla': typeof AuthenticatedPlanillaRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/change-password'
     | '/admin'
+    | '/afectados'
     | '/controlados'
     | '/dashboard'
     | '/planilla'
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/change-password'
     | '/admin'
+    | '/afectados'
     | '/controlados'
     | '/dashboard'
     | '/planilla'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/change-password'
     | '/_authenticated/admin'
+    | '/_authenticated/afectados'
     | '/_authenticated/controlados'
     | '/_authenticated/dashboard'
     | '/_authenticated/planilla'
@@ -175,6 +187,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/afectados': {
+      id: '/_authenticated/afectados'
+      path: '/afectados'
+      fullPath: '/afectados'
+      preLoaderRoute: typeof AuthenticatedAfectadosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/controlados': {
       id: '/_authenticated/controlados'
       path: '/controlados'
@@ -208,6 +227,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
+  AuthenticatedAfectadosRoute: typeof AuthenticatedAfectadosRoute
   AuthenticatedControladosRoute: typeof AuthenticatedControladosRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedPlanillaRoute: typeof AuthenticatedPlanillaRoute
@@ -216,6 +236,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
+  AuthenticatedAfectadosRoute: AuthenticatedAfectadosRoute,
   AuthenticatedControladosRoute: AuthenticatedControladosRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedPlanillaRoute: AuthenticatedPlanillaRoute,

@@ -19,32 +19,43 @@ public class PersonaService {
     private final PersonaRepository repository;
     private final LegajoService legajoService;
     private final NovedadService novedadService;
+    private final UdoScopeService udoScopeService;
 
     public PersonaService(
             PersonaRepository repository,
             LegajoService legajoService,
-            NovedadService novedadService) {
+            NovedadService novedadService,
+            UdoScopeService udoScopeService) {
         this.repository = repository;
         this.legajoService = legajoService;
         this.novedadService = novedadService;
+        this.udoScopeService = udoScopeService;
     }
 
     public List<Persona> listar() {
-        return repository.findAll();
+        UdoScopeService.Scope scope = udoScopeService.currentScope();
+        if (scope.all()) return repository.findAll();
+        if (scope.idUdo() == null) return List.of();
+        return repository.findAllByLatestLegajoUdoId(scope.idUdo());
     }
 
     public Persona buscarPorId(Long id) {
-        return repository.findById(id)
+        Persona persona = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("No existe una persona con id " + id));
+        udoScopeService.requirePerson(persona.getIdPersona());
+        return persona;
     }
 
     public Persona buscarPorDni(String dni) {
-        return repository.findByDni(dni)
+        Persona persona = repository.findByDni(dni)
                 .orElseThrow(() -> new ResourceNotFoundException("No existe una persona con DNI " + dni));
+        udoScopeService.requirePerson(persona.getIdPersona());
+        return persona;
     }
 
     @Transactional
     public Persona crear(PersonaRequest request) {
+        udoScopeService.requireUdo(request.getLegajo() == null ? null : request.getLegajo().getIdUdo());
         if (request.getDni() != null && repository.existsByDni(request.getDni())) {
             throw new DuplicateResourceException("Ya existe una persona con DNI " + request.getDni());
         }
@@ -56,6 +67,9 @@ public class PersonaService {
     @Transactional
     public Persona actualizar(Long id, PersonaRequest request) {
         Persona persona = buscarPorId(id);
+        if (request.getLegajo() != null) {
+            udoScopeService.requireUdo(request.getLegajo().getIdUdo());
+        }
         if (request.getDni() != null
                 && !request.getDni().equals(persona.getDni())
                 && repository.existsByDni(request.getDni())) {

@@ -81,6 +81,7 @@ export interface PersonaRequest {
 }
 
 export interface LegajoRequest {
+  afectado?: boolean | undefined;
   idUdo?: number | undefined;
   idSecretaria?: number | undefined;
   idDireccion?: number | undefined;
@@ -115,6 +116,7 @@ export interface NovedadResponse {
 export interface Legajo {
   idLegajo: number;
   persona: { idPersona: number };
+  afectado: boolean;
   controlado: boolean;
   controladoAt?: string | null;
   udo?: Udo | null;
@@ -150,6 +152,9 @@ export interface Usuario {
   apellidoNombre: string;
   enabled: boolean;
   mustChangePassword: boolean;
+  idUdo?: number | null;
+  udoDescripcion?: string | null;
+  todasUdos: boolean;
   roles: string[];
 }
 
@@ -159,6 +164,8 @@ export interface UsuarioRequest {
   password?: string | undefined;
   enabled: boolean;
   mustChangePassword: boolean;
+  idUdo?: number | undefined;
+  todasUdos?: boolean | undefined;
   roles: string[];
 }
 

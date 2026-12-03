@@ -16,6 +16,8 @@ public class UsuarioRequest {
     private String password; // requerido en alta, opcional en edición
     private boolean enabled = true;
     private boolean mustChangePassword = true;
+    private Long idUdo;
+    private boolean todasUdos;
     @NotEmpty
     private Set<String> roles;
 
@@ -29,6 +31,10 @@ public class UsuarioRequest {
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public boolean isMustChangePassword() { return mustChangePassword; }
     public void setMustChangePassword(boolean mustChangePassword) { this.mustChangePassword = mustChangePassword; }
+    public Long getIdUdo() { return idUdo; }
+    public void setIdUdo(Long idUdo) { this.idUdo = idUdo; }
+    public boolean isTodasUdos() { return todasUdos; }
+    public void setTodasUdos(boolean todasUdos) { this.todasUdos = todasUdos; }
     public Set<String> getRoles() { return roles; }
     public void setRoles(Set<String> roles) { this.roles = roles; }
 }

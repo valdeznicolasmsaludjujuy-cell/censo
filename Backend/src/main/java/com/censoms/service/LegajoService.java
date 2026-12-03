@@ -26,6 +26,8 @@ public class LegajoService {
     private final DireccionRepository direccionRepository;
     private final UnidadOrganizativaRepository unidadRepository;
     private final TituloRepository tituloRepository;
+    private final UdoScopeService udoScopeService;
+    private final HistorialLaboralService historialLaboralService;
 
     public LegajoService(
             LegajoRepository legajoRepository,
@@ -39,7 +41,9 @@ public class LegajoService {
             SecretariaRepository secretariaRepository,
             DireccionRepository direccionRepository,
             UnidadOrganizativaRepository unidadRepository,
-            TituloRepository tituloRepository) {
+            TituloRepository tituloRepository,
+            UdoScopeService udoScopeService,
+            HistorialLaboralService historialLaboralService) {
         this.legajoRepository = legajoRepository;
         this.sectorRepository = sectorRepository;
         this.relacionLaboralRepository = relacionLaboralRepository;
@@ -52,20 +56,28 @@ public class LegajoService {
         this.direccionRepository = direccionRepository;
         this.unidadRepository = unidadRepository;
         this.tituloRepository = tituloRepository;
+        this.udoScopeService = udoScopeService;
+        this.historialLaboralService = historialLaboralService;
     }
 
     @Transactional(readOnly = true)
     public java.util.List<Legajo> listar() {
-        return legajoRepository.findAll();
+        UdoScopeService.Scope scope = udoScopeService.currentScope();
+        if (scope.all()) return legajoRepository.findAll();
+        if (scope.idUdo() == null) return java.util.List.of();
+        return legajoRepository.findLatestByUdoId(scope.idUdo());
     }
 
     @Transactional(readOnly = true)
     public Optional<Legajo> buscarPorPersona(Long idPersona) {
-        return legajoRepository.findFirstByPersona_IdPersonaOrderByIdLegajoDesc(idPersona);
+        return legajoRepository.findFirstByPersona_IdPersonaOrderByIdLegajoDesc(idPersona)
+                .filter(legajo -> udoScopeService.canAccessUdo(
+                        legajo.getUdo() == null ? null : legajo.getUdo().getIdUdo()));
     }
 
     @Transactional
     public void eliminarPorPersona(Long idPersona) {
+        historialLaboralService.eliminarPorPersona(idPersona);
         legajoRepository.deleteByPersona_IdPersona(idPersona);
     }
 
@@ -82,11 +94,16 @@ public class LegajoService {
         } else if (!request.hasValues() && existente.isEmpty() && !crearSiNoExiste) {
             return null;
         }
-
         Legajo legajo = existente.orElseGet(Legajo::new);
+        boolean eraLegajoExistente = existente.isPresent();
+        UdoPresupuestaria udoAnterior = legajo.getUdo();
+        boolean afectadoAnterior = legajo.isAfectado();
         legajo.setPersona(persona);
         if (request != null) {
             legajo.setUdo(encontrar(udoRepository, request.getIdUdo(), "UDO"));
+            if (request.getAfectado() != null) {
+                legajo.setAfectado(request.getAfectado());
+            }
             legajo.setSecretaria(encontrar(secretariaRepository, request.getIdSecretaria(), "secretaría"));
             legajo.setDireccion(encontrar(direccionRepository, request.getIdDireccion(), "dirección"));
             legajo.setUnidad(encontrar(unidadRepository, request.getIdUnidad(), "unidad organizativa"));
@@ -98,8 +115,19 @@ public class LegajoService {
             legajo.setDependenciaRef(encontrar(dependenciaRepository, request.getIdDependencia(), "dependencia"));
             legajo.setTitulo(encontrar(tituloRepository, request.getIdTitulo(), "título"));
         }
+        if (legajo.isAfectado() && legajo.getUdo() == null) {
+            throw new IllegalArgumentException("Seleccioná una UDO para marcar el legajo como afectado");
+        }
+        if (legajo.isAfectado()) {
+            legajo.setControlado(false);
+            legajo.setControladoAt(null);
+        }
         validarJerarquia(legajo);
-        return legajoRepository.save(legajo);
+        Legajo guardado = legajoRepository.save(legajo);
+        if (eraLegajoExistente || guardado.isAfectado()) {
+            historialLaboralService.registrarCambioUdo(guardado, udoAnterior, afectadoAnterior);
+        }
+        return guardado;
     }
 
     private void validarJerarquia(Legajo legajo) {

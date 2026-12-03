@@ -7,6 +7,7 @@ import com.censoms.dto.UsuarioResponse;
 import com.censoms.exception.DuplicateResourceException;
 import com.censoms.exception.ResourceNotFoundException;
 import com.censoms.repository.RolRepository;
+import com.censoms.repository.UdoPresupuestariaRepository;
 import com.censoms.repository.UsuarioRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,11 +23,17 @@ public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final RolRepository rolRepository;
+    private final UdoPresupuestariaRepository udoRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, RolRepository rolRepository, PasswordEncoder passwordEncoder) {
+    public UsuarioService(
+            UsuarioRepository usuarioRepository,
+            RolRepository rolRepository,
+            UdoPresupuestariaRepository udoRepository,
+            PasswordEncoder passwordEncoder) {
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
+        this.udoRepository = udoRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -53,7 +60,9 @@ public class UsuarioService {
         usuario.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         usuario.setEnabled(request.isEnabled());
         usuario.setMustChangePassword(request.isMustChangePassword());
-        usuario.setRoles(resolveRoles(request.getRoles()));
+        Set<Rol> roles = resolveRoles(request.getRoles());
+        usuario.setRoles(roles);
+        assignUdoScope(usuario, request, roles);
         return toResponse(usuarioRepository.save(usuario));
     }
 
@@ -68,7 +77,9 @@ public class UsuarioService {
         usuario.setApellidoNombre(request.getApellidoNombre().trim());
         usuario.setEnabled(request.isEnabled());
         usuario.setMustChangePassword(request.isMustChangePassword());
-        usuario.setRoles(resolveRoles(request.getRoles()));
+        Set<Rol> roles = resolveRoles(request.getRoles());
+        usuario.setRoles(roles);
+        assignUdoScope(usuario, request, roles);
         if (request.getPassword() != null && !request.getPassword().isBlank()) {
             usuario.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         }
@@ -95,12 +106,36 @@ public class UsuarioService {
                 .collect(Collectors.toSet());
     }
 
+    private void assignUdoScope(Usuario usuario, UsuarioRequest request, Set<Rol> roles) {
+        boolean administrador = roles.stream().anyMatch(rol -> "ADMIN".equals(rol.getCodigo()));
+        if (administrador) {
+            usuario.setUdo(null);
+            usuario.setTodasUdos(true);
+            return;
+        }
+        if (request.isTodasUdos() && request.getIdUdo() != null) {
+            throw new IllegalArgumentException("Elegí una UDO específica o todas las UDO, no ambas opciones");
+        }
+        usuario.setTodasUdos(request.isTodasUdos());
+        usuario.setUdo(request.isTodasUdos() || request.getIdUdo() == null
+                ? null
+                : udoRepository.findById(request.getIdUdo())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "No existe UDO con id " + request.getIdUdo())));
+    }
+
     private String normalizeEmail(String email) {
         return email.toLowerCase().trim();
     }
 
     private UsuarioResponse toResponse(Usuario u) {
+        boolean todasUdos = u.isTodasUdos()
+                || u.getRoles().stream().anyMatch(rol -> "ADMIN".equals(rol.getCodigo()));
         return new UsuarioResponse(u.getIdUsuario(), u.getEmail(), u.getApellidoNombre(), u.isEnabled(),
-                u.isMustChangePassword(), u.getRoles().stream().map(Rol::getCodigo).collect(Collectors.toSet()));
+                u.isMustChangePassword(),
+                todasUdos || u.getUdo() == null ? null : u.getUdo().getIdUdo(),
+                todasUdos || u.getUdo() == null ? null : u.getUdo().getDescripcion(),
+                todasUdos,
+                u.getRoles().stream().map(Rol::getCodigo).collect(Collectors.toSet()));
     }
 }

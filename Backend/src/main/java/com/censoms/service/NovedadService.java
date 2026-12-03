@@ -21,21 +21,26 @@ public class NovedadService {
 
     private final NovedadRepository repository;
     private final TipoNovedadRepository tipoNovedadRepository;
+    private final UdoScopeService udoScopeService;
 
     public NovedadService(
             NovedadRepository repository,
-            TipoNovedadRepository tipoNovedadRepository) {
+            TipoNovedadRepository tipoNovedadRepository,
+            UdoScopeService udoScopeService) {
         this.repository = repository;
         this.tipoNovedadRepository = tipoNovedadRepository;
+        this.udoScopeService = udoScopeService;
     }
 
     @Transactional
     public Novedad crear(Legajo legajo, NovedadRequest request) {
+        udoScopeService.requirePerson(legajo.getPersona().getIdPersona());
         return repository.save(completarNovedad(legajo, new Novedad(), request));
     }
 
     @Transactional
     public void sincronizarPorPersona(Legajo legajo, List<NovedadRequest> solicitudes) {
+        udoScopeService.requirePerson(legajo.getPersona().getIdPersona());
         List<Novedad> existentes = repository.findByLegajo_Persona_IdPersonaOrderByFechaDesdeAscIdNovedadAsc(
                 legajo.getPersona().getIdPersona());
         Map<Long, Novedad> existentesPorId = new HashMap<>();
@@ -67,6 +72,7 @@ public class NovedadService {
 
     @Transactional(readOnly = true)
     public List<NovedadResponse> listarPorPersona(Long idPersona) {
+        udoScopeService.requirePerson(idPersona);
         return repository.findByLegajo_Persona_IdPersonaOrderByFechaDesdeAscIdNovedadAsc(idPersona)
                 .stream()
                 .map(novedad -> new NovedadResponse(

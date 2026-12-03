@@ -31,7 +31,8 @@ public class DataInitializer {
             Rol admin = ensureRol(rolRepository, "ADMIN", "Administrador", "Administra usuarios, roles y datos",
                     Set.copyOf(permisos.values()));
             ensureRol(rolRepository, "USUARIO", "Usuario común", "Acceso operativo básico",
-                    Set.of(permisos.get("PERSONAS_READ"), permisos.get("PERSONAS_DELETE")));
+                    Set.of(permisos.get("PERSONAS_READ"), permisos.get("PERSONAS_WRITE"),
+                            permisos.get("PERSONAS_DELETE")));
 
             if (!usuarioRepository.existsByEmail("admin@censo.local")) {
                 Usuario adminUser = new Usuario();

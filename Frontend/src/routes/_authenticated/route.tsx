@@ -8,6 +8,7 @@ import {
   GearSix,
   SignOut,
   UsersThree,
+  WarningCircle,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -121,6 +122,17 @@ function Layout() {
             >
               <CheckSquare className="h-4 w-4 shrink-0" />
               <span className="truncate">Datos controlados</span>
+            </Link>
+
+            <Link
+              to="/afectados"
+              className={linkCls + " flex-none justify-start"}
+              activeProps={{
+                className: `${linkCls} flex-none justify-start ${activeLinkCls}`,
+              }}
+            >
+              <WarningCircle className="h-4 w-4 shrink-0" />
+              <span className="truncate">Afectados</span>
             </Link>
 
             {admin && (

@@ -18,11 +18,11 @@ public class EscalafonController {
     public EscalafonController(EscalafonService service) { this.service = service; }
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('ESCALAFON_READ','ESCALAFON_WRITE','ROLES_READ')")
+    @PreAuthorize("hasAnyAuthority('PERSONAS_READ','ESCALAFON_READ','ESCALAFON_WRITE','ROLES_READ')")
     public List<Escalafon> listar() { return service.listar(); }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ESCALAFON_READ','ESCALAFON_WRITE','ROLES_READ')")
+    @PreAuthorize("hasAnyAuthority('PERSONAS_READ','ESCALAFON_READ','ESCALAFON_WRITE','ROLES_READ')")
     public Escalafon buscarPorId(@PathVariable Long id) { return service.buscarPorId(id); }
 
     @PostMapping

@@ -4,16 +4,22 @@ import com.censoms.dto.PersonaRequest;
 import com.censoms.dto.LegajoRequest;
 import com.censoms.dto.NovedadRequest;
 import com.censoms.domain.Funcion;
+import com.censoms.domain.HistorialLaboral;
+import com.censoms.domain.UdoPresupuestaria;
 import com.censoms.domain.Persona;
 import com.censoms.domain.TipoNovedad;
 import com.censoms.domain.Titulo;
+import com.censoms.domain.Usuario;
 import com.censoms.repository.FuncionRepository;
+import com.censoms.repository.HistorialLaboralRepository;
 import com.censoms.repository.LegajoRepository;
 import com.censoms.repository.NovedadRepository;
 import com.censoms.repository.PersonaRepository;
 import com.censoms.repository.RolRepository;
 import com.censoms.repository.TipoNovedadRepository;
 import com.censoms.repository.TituloRepository;
+import com.censoms.repository.UdoPresupuestariaRepository;
+import com.censoms.repository.UsuarioRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +34,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 
@@ -41,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@WithMockUser(authorities = {"PERSONAS_READ", "PERSONAS_WRITE", "PERSONAS_DELETE"})
+@WithMockUser(authorities = {"ROLE_ADMIN", "PERSONAS_READ", "PERSONAS_WRITE", "PERSONAS_DELETE"})
 class PersonaControllerTest {
 
     @Autowired
@@ -69,11 +76,21 @@ class PersonaControllerTest {
     private NovedadRepository novedadRepository;
 
     @Autowired
+    private HistorialLaboralRepository historialLaboralRepository;
+
+    @Autowired
     private TipoNovedadRepository tipoNovedadRepository;
+
+    @Autowired
+    private UdoPresupuestariaRepository udoRepository;
+
+    @Autowired
+    private UsuarioRepository usuarioRepository;
 
     @BeforeEach
     void limpiar() {
         novedadRepository.deleteAll();
+        historialLaboralRepository.deleteAll();
         legajoRepository.deleteAll();
         repository.deleteAll();
         funcionRepository.deleteAll();
@@ -132,8 +149,8 @@ class PersonaControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = {"PERSONAS_READ", "PERSONAS_DELETE"})
-    void usuarioComunPuedeEliminarPeroNoCrearPersonas() throws Exception {
+    @WithMockUser(authorities = {"ROLE_ADMIN", "PERSONAS_READ", "PERSONAS_DELETE"})
+    void usuarioSinPermisoDeEscrituraNoPuedeCrearPersonas() throws Exception {
         Persona persona = repository.save(new Persona("Persona para borrar", "99887766"));
 
         mockMvc.perform(delete("/api/personas/{id}", persona.getIdPersona()))
@@ -150,17 +167,133 @@ class PersonaControllerTest {
     }
 
     @Test
-    void asignaPermisoDeBorradoAlUsuarioComunSinPermitirleEditar() {
+    void asignaPermisosDeLecturaEscrituraYBorradoAlUsuarioComun() {
         com.censoms.domain.Rol usuario = rolRepository.findByCodigo("USUARIO").orElseThrow();
         java.util.Set<String> permisosUsuario = usuario.getPermisos().stream()
                 .map(com.censoms.domain.Permiso::getCodigo)
                 .collect(java.util.stream.Collectors.toSet());
         org.junit.jupiter.api.Assertions.assertTrue(permisosUsuario.contains("PERSONAS_DELETE"));
-        org.junit.jupiter.api.Assertions.assertFalse(permisosUsuario.contains("PERSONAS_WRITE"));
+        org.junit.jupiter.api.Assertions.assertTrue(permisosUsuario.contains("PERSONAS_WRITE"));
 
         com.censoms.domain.Rol admin = rolRepository.findByCodigo("ADMIN").orElseThrow();
         org.junit.jupiter.api.Assertions.assertTrue(admin.getPermisos().stream()
                 .anyMatch(permiso -> permiso.getCodigo().equals("PERSONAS_DELETE")));
+    }
+
+    @Test
+    @WithMockUser(username = "usuario-planilla@test.local",
+            authorities = {"PERSONAS_READ", "PERSONAS_WRITE", "PERSONAS_DELETE"})
+    void usuarioComunPuedeCrearYEditarPersonasDentroDeSuUdo() throws Exception {
+        UdoPresupuestaria udo = new UdoPresupuestaria();
+        udo.setCodigo("TEST-" + System.nanoTime());
+        udo.setDescripcion("UDO de prueba");
+        udo = udoRepository.save(udo);
+
+        Usuario usuario = new Usuario();
+        usuario.setEmail("usuario-planilla@test.local");
+        usuario.setPasswordHash("test-password-hash");
+        usuario.setUdo(udo);
+        usuarioRepository.save(usuario);
+
+        PersonaRequest alta = new PersonaRequest();
+        alta.setApellidoNombre("Persona de prueba");
+        alta.setDni("87654321");
+        LegajoRequest legajo = new LegajoRequest();
+        legajo.setIdUdo(udo.getIdUdo());
+        alta.setLegajo(legajo);
+
+        MvcResult altaResultado = mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(alta)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long idPersona = objectMapper.readTree(altaResultado.getResponse().getContentAsString())
+                .get("idPersona").asLong();
+
+        PersonaRequest edicion = new PersonaRequest();
+        edicion.setApellidoNombre("Persona editada");
+        edicion.setDni("87654321");
+        edicion.setLegajo(legajo);
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(edicion)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.apellidoNombre").value("Persona editada"));
+    }
+
+    @Test
+    void cambiaUdoDeLegajoAfectadoYGuardaElMovimientoEnHistoriaLaboral() throws Exception {
+        UdoPresupuestaria udoAnterior = guardarUdo("HISTORIAL-ANTERIOR");
+        UdoPresupuestaria udoNueva = guardarUdo("HISTORIAL-NUEVA");
+
+        PersonaRequest alta = new PersonaRequest();
+        alta.setApellidoNombre("Persona trasladada");
+        alta.setDni("76543210");
+        LegajoRequest legajoInicial = new LegajoRequest();
+        legajoInicial.setIdUdo(udoAnterior.getIdUdo());
+        alta.setLegajo(legajoInicial);
+        MvcResult resultado = mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(alta)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long idPersona = objectMapper.readTree(resultado.getResponse().getContentAsString())
+                .get("idPersona").asLong();
+        com.censoms.domain.Legajo legajoControlado = legajoRepository
+                .findFirstByPersona_IdPersonaOrderByIdLegajoDesc(idPersona)
+                .orElseThrow();
+        legajoControlado.setControlado(true);
+        legajoControlado.setControladoAt(LocalDateTime.now());
+        legajoRepository.save(legajoControlado);
+
+        PersonaRequest edicion = new PersonaRequest();
+        edicion.setApellidoNombre("Persona trasladada");
+        edicion.setDni("76543210");
+        LegajoRequest legajoActualizado = new LegajoRequest();
+        legajoActualizado.setIdUdo(udoNueva.getIdUdo());
+        legajoActualizado.setAfectado(true);
+        edicion.setLegajo(legajoActualizado);
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(edicion)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.afectado").value(true))
+                .andExpect(jsonPath("$.controlado").value(false))
+                .andExpect(jsonPath("$.udo.idUdo").value(udoNueva.getIdUdo()));
+        mockMvc.perform(get("/api/legajos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].afectado").value(true))
+                .andExpect(jsonPath("$[0].udo.idUdo").value(udoNueva.getIdUdo()));
+
+        List<HistorialLaboral> movimientos = historialLaboralRepository.findAll();
+        org.junit.jupiter.api.Assertions.assertEquals(1, movimientos.size());
+        HistorialLaboral movimiento = movimientos.get(0);
+        org.junit.jupiter.api.Assertions.assertEquals("CAMBIO_UDO_AFECTADO", movimiento.getMovimiento());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                udoAnterior.getIdUdo(),
+                leerDatosHistorial(movimiento.getDatosAnteriores()).get("idUdo").asLong());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                udoNueva.getIdUdo(),
+                leerDatosHistorial(movimiento.getDatosNuevos()).get("idUdo").asLong());
+
+        mockMvc.perform(delete("/api/personas/{id}", idPersona))
+                .andExpect(status().isNoContent());
+        org.junit.jupiter.api.Assertions.assertTrue(historialLaboralRepository.findAll().isEmpty());
+    }
+
+    private JsonNode leerDatosHistorial(String datos) throws Exception {
+        JsonNode node = objectMapper.readTree(datos);
+        return node.isTextual() ? objectMapper.readTree(node.asText()) : node;
+    }
+
+    private UdoPresupuestaria guardarUdo(String codigo) {
+        UdoPresupuestaria udo = new UdoPresupuestaria();
+        udo.setCodigo(codigo + "-" + System.nanoTime());
+        udo.setDescripcion(codigo);
+        return udoRepository.save(udo);
     }
 
     @Test
@@ -171,6 +304,7 @@ class PersonaControllerTest {
         mockMvc.perform(get("/api/relaciones-laborales")).andExpect(status().isOk());
         mockMvc.perform(get("/api/tipos-novedad")).andExpect(status().isOk());
         mockMvc.perform(get("/api/titulos")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/escalafones")).andExpect(status().isOk());
     }
 
     @Test

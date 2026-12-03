@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -40,6 +41,13 @@ public class Usuario {
 
     @Column(name = "must_change_password", nullable = false)
     private boolean mustChangePassword = false;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "id_udo")
+    private UdoPresupuestaria udo;
+
+    @Column(name = "todas_udos", nullable = false)
+    private boolean todasUdos;
 
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
@@ -102,6 +110,22 @@ public class Usuario {
 
     public void setMustChangePassword(boolean mustChangePassword) {
         this.mustChangePassword = mustChangePassword;
+    }
+
+    public UdoPresupuestaria getUdo() {
+        return udo;
+    }
+
+    public void setUdo(UdoPresupuestaria udo) {
+        this.udo = udo;
+    }
+
+    public boolean isTodasUdos() {
+        return todasUdos;
+    }
+
+    public void setTodasUdos(boolean todasUdos) {
+        this.todasUdos = todasUdos;
     }
 
     public Set<Rol> getRoles() {

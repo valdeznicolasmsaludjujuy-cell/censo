@@ -14,12 +14,24 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class UdoPresupuestariaService {
     private final UdoPresupuestariaRepository repository;
+    private final UdoScopeService udoScopeService;
 
-    public UdoPresupuestariaService(UdoPresupuestariaRepository repository) { this.repository = repository; }
+    public UdoPresupuestariaService(
+            UdoPresupuestariaRepository repository,
+            UdoScopeService udoScopeService) {
+        this.repository = repository;
+        this.udoScopeService = udoScopeService;
+    }
 
-    public List<UdoPresupuestaria> listar() { return repository.findAll(); }
+    public List<UdoPresupuestaria> listar() {
+        UdoScopeService.Scope scope = udoScopeService.currentScope();
+        if (scope.all()) return repository.findAll();
+        if (scope.idUdo() == null) return List.of();
+        return repository.findById(scope.idUdo()).map(List::of).orElseGet(List::of);
+    }
 
     public UdoPresupuestaria buscarPorId(Long id) {
+        udoScopeService.requireUdo(id);
         return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("No existe UDO con id " + id));
     }
 
