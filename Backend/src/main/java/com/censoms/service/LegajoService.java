@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -114,13 +115,15 @@ public class LegajoService {
             legajo.setFuncion(encontrar(funcionRepository, request.getIdFuncion(), "función"));
             legajo.setDependenciaRef(encontrar(dependenciaRepository, request.getIdDependencia(), "dependencia"));
             legajo.setTitulo(encontrar(tituloRepository, request.getIdTitulo(), "título"));
+            if (request.getControlado() != null) {
+                legajo.setControlado(request.getControlado());
+                legajo.setControladoAt(request.getControlado()
+                        ? LocalDateTime.now()
+                        : null);
+            }
         }
         if (legajo.isAfectado() && legajo.getUdo() == null) {
             throw new IllegalArgumentException("Seleccioná una UDO para marcar el legajo como afectado");
-        }
-        if (legajo.isAfectado()) {
-            legajo.setControlado(false);
-            legajo.setControladoAt(null);
         }
         validarJerarquia(legajo);
         Legajo guardado = legajoRepository.save(legajo);

@@ -76,7 +76,17 @@ public class AuthService {
                 .flatMap(r -> r.getPermisos().stream())
                 .map(p -> p.getCodigo())
                 .collect(Collectors.toSet());
-        return new AuthResponse(token, usuario.getEmail(), usuario.getApellidoNombre(),
-                usuario.isMustChangePassword(), roles, permisos);
+        boolean todasUdos = usuario.isTodasUdos()
+                || usuario.getRoles().stream().anyMatch(r -> "ADMIN".equals(r.getCodigo()));
+        return new AuthResponse(
+                token,
+                usuario.getEmail(),
+                usuario.getApellidoNombre(),
+                usuario.isMustChangePassword(),
+                roles,
+                permisos,
+                todasUdos || usuario.getUdo() == null ? null : usuario.getUdo().getIdUdo(),
+                todasUdos || usuario.getUdo() == null ? null : usuario.getUdo().getDescripcion(),
+                todasUdos);
     }
 }

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent } from "react";
-import { MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { DownloadSimple, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { getSession, hasPermiso, isAdmin } from "@/lib/auth";
 import { compareSpanish, sortSelectOptions } from "@/lib/catalogs";
 import { formatIsoDate } from "@/lib/utils";
+import { exportExcel, exportPdf } from "@/lib/exportReports";
+import { useRegistryData } from "@/lib/useRegistryData";
 import {
   ApiError,
   agrupamientosApi,
@@ -17,6 +19,7 @@ import {
   secretariasApi,
   sectoresApi,
   tiposNovedadApi,
+  trasladosUdoApi,
   titulosApi,
   udosApi,
   unidadesApi,
@@ -75,6 +78,7 @@ type FormState = {
   idFuncion: string;
   idDependencia: string;
   afectado: boolean;
+  controlado: boolean;
 };
 
 type FieldName = Exclude<keyof FormState, "afectado">;
@@ -113,6 +117,7 @@ const empty: FormState = {
   idFuncion: "",
   idDependencia: "",
   afectado: false,
+  controlado: false,
 };
 
 const emptyOptions: Options = {
@@ -223,6 +228,7 @@ function toRequest(form: FormState, novedades: NovedadForm[]): PersonaRequest {
     idDependencia: idOrUndefined(form.idDependencia),
     idTitulo: idOrUndefined(form.idTitulo),
     afectado: form.afectado,
+    controlado: form.controlado,
   };
   const novedadesRequest: NovedadRequest[] = novedades.map((novedad) => ({
     ...(novedad.idNovedad === undefined ? {} : { idNovedad: novedad.idNovedad }),
@@ -265,6 +271,7 @@ function formFromLegajo(persona: Persona, legajo?: Legajo): FormState {
     idDependencia: relationId(legajo?.dependenciaRef, "idDependencia"),
     idTitulo: relationId(legajo?.titulo, "idTitulo"),
     afectado: legajo?.afectado === true,
+    controlado: legajo?.controlado === true,
   };
 }
 
@@ -272,9 +279,8 @@ function PlanillaPage() {
   const session = getSession();
   const canWrite = isAdmin(session) || hasPermiso(session, "PERSONAS_WRITE");
   const canDelete = isAdmin(session) || hasPermiso(session, "PERSONAS_DELETE");
-  const [items, setItems] = useState<Persona[]>([]);
-  const [legajos, setLegajos] = useState<Legajo[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { personas: items, legajos, loading, error: registryError, refresh } = useRegistryData();
+  const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -299,23 +305,14 @@ function PlanillaPage() {
   const nextNovedadKey = useRef(0);
 
   async function load() {
-    setLoading(true);
     try {
-      const [personas, registrosLegajo] = await Promise.all([
-        personasApi.list(),
-        personasApi.listLegajos(),
-      ]);
-      setItems(personas);
-      setLegajos(registrosLegajo);
+      await refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudieron cargar personas");
-    } finally {
-      setLoading(false);
     }
   }
 
   useEffect(() => {
-    void load();
     let active = true;
     Promise.all([
       udosApi.list(),
@@ -400,6 +397,7 @@ function PlanillaPage() {
     return items
       .filter((person) => {
         const legajo = legajoByPersonId.get(person.idPersona);
+        if (legajo?.controlado) return false;
         return (
           !search ||
           [
@@ -413,6 +411,23 @@ function PlanillaPage() {
       })
       .sort((a, b) => compareSpanish(a.apellidoNombre, b.apellidoNombre));
   }, [items, legajoByPersonId, q]);
+
+  async function downloadReport(format: "excel" | "pdf") {
+    if (items.length === 0) {
+      toast.error("No hay registros cargados para exportar");
+      return;
+    }
+    setExporting(format);
+    try {
+      if (format === "excel") await exportExcel(items, legajos);
+      else await exportPdf(items, legajos);
+      toast.success(format === "excel" ? "Reporte Excel descargado" : "Reporte PDF descargado");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo generar el reporte");
+    } finally {
+      setExporting(null);
+    }
+  }
 
   function set<K extends FieldName>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -475,9 +490,10 @@ function PlanillaPage() {
     cascadeRequest.current += 1;
     const requestId = cascadeRequest.current;
     const noveltyRequestId = ++noveltyRequest.current;
+    const knownLegajo = legajoByPersonId.get(person.idPersona);
     setLoadingLevels({ secretarias: false, direcciones: false, unidades: false, sectores: false });
     setEditing(person);
-    setForm(formFromLegajo(person));
+    setForm(formFromLegajo(person, knownLegajo));
     setNovedades([]);
     setLoadingNovedades(true);
     setNovedadesReady(false);
@@ -493,7 +509,7 @@ function PlanillaPage() {
     setOpen(true);
     try {
       const [legajo, novedadesRegistradas] = await Promise.all([
-        personasApi.getLegajo(person.idPersona),
+        knownLegajo ? Promise.resolve(knownLegajo) : personasApi.getLegajo(person.idPersona),
         personasApi.listNovedades(person.idPersona),
       ]);
       if (noveltyRequestId === noveltyRequest.current) {
@@ -511,25 +527,26 @@ function PlanillaPage() {
       }
       if (requestId !== cascadeRequest.current) return;
       if (!legajo) return;
-      const secretariaOptions = legajo.udo
-        ? optionList(await secretariasApi.list(legajo.udo.idUdo), "idSecretaria", "nombre")
-        : [];
-      const direccionOptions = legajo.secretaria
-        ? optionList(
-            await direccionesApi.list(legajo.secretaria.idSecretaria),
-            "idDireccion",
-            "nombre",
-          )
-        : [];
-      const unidadOptions = legajo.direccion
-        ? optionList(await unidadesApi.list(legajo.direccion.idDireccion), "idUnidad", "nombre")
-        : [];
-      const sectorOptions = legajo.unidad
-        ? optionList(await sectoresApi.list(legajo.unidad.idUnidad), "idSector", "nombre")
-        : [];
+      const [udoRows, secretarias, direcciones, unidades, sectores] = await Promise.all([
+        legajo.afectado ? udosApi.listTransferDestinations() : Promise.resolve(null),
+        legajo.udo ? secretariasApi.list(legajo.udo.idUdo) : Promise.resolve([]),
+        legajo.secretaria
+          ? direccionesApi.list(legajo.secretaria.idSecretaria)
+          : Promise.resolve([]),
+        legajo.direccion ? unidadesApi.list(legajo.direccion.idDireccion) : Promise.resolve([]),
+        legajo.unidad ? sectoresApi.list(legajo.unidad.idUnidad) : Promise.resolve([]),
+      ]);
+      const udoChoices = udoRows
+        ? optionList(udoRows, "idUdo", "descripcion", (udo) => `${udo.codigo} - ${udo.descripcion}`)
+        : options.idUdo;
+      const secretariaOptions = optionList(secretarias, "idSecretaria", "nombre");
+      const direccionOptions = optionList(direcciones, "idDireccion", "nombre");
+      const unidadOptions = optionList(unidades, "idUnidad", "nombre");
+      const sectorOptions = optionList(sectores, "idSector", "nombre");
       if (requestId === cascadeRequest.current) {
         setOptions((current) => ({
           ...current,
+          idUdo: udoChoices,
           idSecretaria: secretariaOptions,
           idDireccion: direccionOptions,
           idUnidad: unidadOptions,
@@ -652,6 +669,33 @@ function PlanillaPage() {
     setForm((current) => ({ ...current, idEscalafon: value, idCategoria: "" }));
   }
 
+  async function toggleAfectado(checked: boolean) {
+    const legajoActual = editing ? legajoByPersonId.get(editing.idPersona) : undefined;
+    if (!checked && legajoActual && form.idUdo !== String(legajoActual.udo?.idUdo ?? "")) {
+      await changeUdo(legajoActual.udo ? String(legajoActual.udo.idUdo) : "");
+    }
+    setForm((current) => ({
+      ...current,
+      afectado: checked,
+    }));
+    if (!checked) return;
+
+    try {
+      const destinations = await udosApi.listTransferDestinations();
+      setOptions((current) => ({
+        ...current,
+        idUdo: optionList(
+          destinations,
+          "idUdo",
+          "descripcion",
+          (udo) => `${udo.codigo} - ${udo.descripcion}`,
+        ),
+      }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron cargar las UDO destino");
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (editing && !novedadesReady) {
@@ -681,6 +725,21 @@ function PlanillaPage() {
     setSaving(true);
     try {
       if (editing) {
+        const legajoActual = legajoByPersonId.get(editing.idPersona);
+        if (
+          form.afectado &&
+          form.idUdo &&
+          legajoActual &&
+          Number(form.idUdo) !== legajoActual.udo?.idUdo
+        ) {
+          await trasladosUdoApi.request(editing.idPersona, Number(form.idUdo));
+          toast.success(
+            "Traslado solicitado. Los campos y novedades podrán editarse cuando la UDO destino lo acepte.",
+          );
+          setOpen(false);
+          await load();
+          return;
+        }
         await personasApi.update(editing.idPersona, toRequest(form, novedades));
         toast.success("Persona actualizada");
       } else {
@@ -826,12 +885,44 @@ function PlanillaPage() {
               Alta, edición y consulta de personas y legajos.
             </p>
           </div>
-          {canWrite && (
-            <Button onClick={openCreate} disabled={catalogsLoading}>
-              <Plus className="h-4 w-4" /> Nueva persona
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void downloadReport("excel")}
+              disabled={loading || exporting !== null}
+            >
+              <DownloadSimple className="h-4 w-4" />
+              {exporting === "excel" ? "Generando Excel..." : "Descargar Excel"}
             </Button>
-          )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void downloadReport("pdf")}
+              disabled={loading || exporting !== null}
+            >
+              <DownloadSimple className="h-4 w-4" />
+              {exporting === "pdf" ? "Generando PDF..." : "Descargar PDF"}
+            </Button>
+            {canWrite && (
+              <Button onClick={openCreate} disabled={catalogsLoading}>
+                <Plus className="h-4 w-4" /> Nueva persona
+              </Button>
+            )}
+          </div>
         </div>
+
+        {registryError && (
+          <div
+            role="alert"
+            className="mb-4 flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>No se pudieron cargar personas y legajos: {registryError}</span>
+            <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>
+              Reintentar
+            </Button>
+          </div>
+        )}
 
         <div className="relative mb-4 max-w-sm">
           <MagnifyingGlass className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -868,7 +959,9 @@ function PlanillaPage() {
               ) : filtered.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                    Sin personas
+                    {registryError
+                      ? "No se pudieron cargar los registros."
+                      : "Sin personas pendientes de completar"}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -974,34 +1067,31 @@ function PlanillaPage() {
               <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400 sm:col-span-2">
                 Datos del legajo
               </h2>
-              {renderSelect(
-                "UDO presupuestaria",
-                "idUdo",
-                options.idUdo,
-                "Seleccionar",
-                false,
-                false,
-                (value) => void changeUdo(value),
-              )}
               <div className="flex items-start gap-3 rounded-lg border border-[#30394B] bg-[#111827] p-3 sm:col-span-2">
                 <Checkbox
                   id="p-afectado"
                   checked={form.afectado}
-                  disabled={!form.idUdo}
-                  onCheckedChange={(checked) =>
-                    setForm((current) => ({ ...current, afectado: checked === true }))
-                  }
+                  onCheckedChange={(checked) => void toggleAfectado(checked === true)}
                 />
                 <div className="space-y-1">
                   <Label htmlFor="p-afectado" className="text-sm font-medium text-slate-200">
                     Afectado
                   </Label>
                   <p className="text-xs text-slate-400">
-                    Marcá esta opción para incluir el legajo en el panel Afectados de la UDO
-                    seleccionada.
+                    Marcá esta opción antes de seleccionar una UDO destino para solicitar un
+                    traslado sujeto a verificación.
                   </p>
                 </div>
               </div>
+              {renderSelect(
+                "UDO presupuestaria",
+                "idUdo",
+                options.idUdo,
+                "Seleccionar",
+                Boolean(editing && !form.afectado),
+                false,
+                (value) => void changeUdo(value),
+              )}
               {renderSelect(
                 "Secretaría",
                 "idSecretaria",
@@ -1087,6 +1177,23 @@ function PlanillaPage() {
               )}
               {renderSelect("Función", "idFuncion", options.idFuncion, "Seleccionar")}
               {renderSelect("Dependencia", "idDependencia", options.idDependencia, "Seleccionar")}
+              <div className="flex items-start gap-3 rounded-lg border border-[#30394B] bg-[#111827] p-3 sm:col-span-2">
+                <Checkbox
+                  id="p-controlado"
+                  checked={form.controlado}
+                  onCheckedChange={(checked) =>
+                    setForm((current) => ({ ...current, controlado: checked === true }))
+                  }
+                />
+                <div className="space-y-1">
+                  <Label htmlFor="p-controlado" className="text-sm font-medium text-slate-200">
+                    Controlado
+                  </Label>
+                  <p className="text-xs text-slate-400">
+                    Al guardar, el registro pasará al panel de Datos controlados.
+                  </p>
+                </div>
+              </div>
             </section>
 
             <section className="grid gap-4 border-t border-[#30394B] pt-5 sm:grid-cols-2">

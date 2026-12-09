@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowClockwise, CheckCircle, MagnifyingGlass } from "@phosphor-icons/react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowClockwise, CheckCircle, Eye, MagnifyingGlass } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -12,7 +19,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { compareSpanish } from "@/lib/catalogs";
-import { personasApi, type Legajo, type Persona } from "@/lib/api";
+import { personasApi, type Legajo, type NovedadResponse, type Persona } from "@/lib/api";
+import { formatIsoDate } from "@/lib/utils";
+import { useRegistryData } from "@/lib/useRegistryData";
 
 type ControlledRow = { legajo: Legajo; persona: Persona };
 
@@ -32,36 +41,61 @@ function udoLabel(legajo: Legajo): string {
   return [udo.codigo, udo.descripcion].filter(Boolean).join(" - ") || `UDO ${udo.idUdo}`;
 }
 
-export function ControlledDataPage() {
-  const [personas, setPersonas] = useState<Persona[]>([]);
-  const [legajos, setLegajos] = useState<Legajo[]>([]);
-  const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+function displayValue(value?: string | number | null): string {
+  if (value === null || value === undefined || value === "") return "-";
+  return String(value);
+}
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+function formatDateTime(value?: string | null): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("es-AR");
+}
+
+export function ControlledDataPage() {
+  const { personas, legajos, loading, refreshing, error, refresh } = useRegistryData();
+  const [query, setQuery] = useState("");
+  const [selectedRow, setSelectedRow] = useState<ControlledRow | null>(null);
+  const [novedades, setNovedades] = useState<NovedadResponse[]>([]);
+  const [loadingNovedades, setLoadingNovedades] = useState(false);
+  const [novedadesError, setNovedadesError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedRow) return;
+    let active = true;
+    setNovedades([]);
+    setNovedadesError(null);
+    setLoadingNovedades(true);
+    personasApi
+      .listNovedades(selectedRow.persona.idPersona)
+      .then((items) => {
+        if (active) setNovedades(items);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setNovedadesError(
+            loadError instanceof Error ? loadError.message : "No se pudieron cargar las novedades",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingNovedades(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedRow]);
+
+  async function load() {
     try {
-      const [personasData, legajosData] = await Promise.all([
-        personasApi.list(),
-        personasApi.listLegajos(),
-      ]);
-      setPersonas(personasData);
-      setLegajos(legajosData);
+      await refresh();
     } catch (loadError) {
       const message =
         loadError instanceof Error ? loadError.message : "No se pudieron cargar los datos";
-      setError(message);
       toast.error(message);
-    } finally {
-      setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  }
 
   const rows = useMemo(() => {
     const peopleById = new Map(personas.map((persona) => [persona.idPersona, persona]));
@@ -107,8 +141,8 @@ export function ControlledDataPage() {
               Consulta de legajos controlados y su estructura organizativa.
             </p>
           </div>
-          <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>
-            <ArrowClockwise className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />
+          <Button type="button" variant="outline" onClick={() => void load()} disabled={refreshing}>
+            <ArrowClockwise className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />
             Actualizar datos
           </Button>
         </header>
@@ -157,38 +191,162 @@ export function ControlledDataPage() {
                 <TableHead>Unidad organizativa</TableHead>
                 <TableHead>Sector</TableHead>
                 <TableHead>Función</TableHead>
+                <TableHead className="w-16 text-right">Ver</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
                     Cargando...
                   </TableCell>
                 </TableRow>
               ) : rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
                     {error ? "No se pudieron cargar los datos." : "No hay legajos controlados."}
                   </TableCell>
                 </TableRow>
               ) : (
-                rows.map(({ legajo, persona }) => (
-                  <TableRow key={legajo.idLegajo}>
-                    <TableCell className="max-w-[220px] truncate">{udoLabel(legajo)}</TableCell>
-                    <TableCell className="font-medium">{persona.apellidoNombre}</TableCell>
-                    <TableCell>{persona.dni || "-"}</TableCell>
-                    <TableCell>{legajo.secretaria?.nombre || "-"}</TableCell>
-                    <TableCell>{legajo.direccion?.nombre || "-"}</TableCell>
-                    <TableCell>{legajo.unidad?.nombre || "-"}</TableCell>
-                    <TableCell>{legajo.sector?.nombre || "-"}</TableCell>
-                    <TableCell>{legajo.funcion?.descripcion || "-"}</TableCell>
-                  </TableRow>
-                ))
+                rows.map((row) => {
+                  const { legajo, persona } = row;
+                  return (
+                    <TableRow key={legajo.idLegajo}>
+                      <TableCell className="max-w-[220px] truncate">{udoLabel(legajo)}</TableCell>
+                      <TableCell className="font-medium">{persona.apellidoNombre}</TableCell>
+                      <TableCell>{persona.dni || "-"}</TableCell>
+                      <TableCell>{legajo.secretaria?.nombre || "-"}</TableCell>
+                      <TableCell>{legajo.direccion?.nombre || "-"}</TableCell>
+                      <TableCell>{legajo.unidad?.nombre || "-"}</TableCell>
+                      <TableCell>{legajo.sector?.nombre || "-"}</TableCell>
+                      <TableCell>{legajo.funcion?.descripcion || "-"}</TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Ver datos de ${persona.apellidoNombre}`}
+                          onClick={() => setSelectedRow(row)}
+                        >
+                          <Eye className="size-4" aria-hidden="true" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
         </div>
+
+        <Dialog
+          open={selectedRow !== null}
+          onOpenChange={(open) => {
+            if (!open) setSelectedRow(null);
+          }}
+        >
+          <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+            {selectedRow && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{selectedRow.persona.apellidoNombre}</DialogTitle>
+                  <DialogDescription>
+                    Datos cargados de la persona y su legajo. Esta vista es de solo lectura.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <section className="space-y-3">
+                  <h2 className="text-sm font-semibold">Datos personales</h2>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {[
+                      ["ID de persona", displayValue(selectedRow.persona.idPersona)],
+                      ["DNI", displayValue(selectedRow.persona.dni)],
+                      ["CUIL", displayValue(selectedRow.persona.cuil)],
+                      ["Sexo", displayValue(selectedRow.persona.sexo)],
+                      ["Fecha de nacimiento", formatIsoDate(selectedRow.persona.fechaNacimiento)],
+                      ["Título", displayValue(selectedRow.persona.titulo)],
+                    ].map(([label, value]) => (
+                      <div key={label} className="rounded-lg border border-border/60 p-3">
+                        <p className="text-xs text-muted-foreground">{label}</p>
+                        <p className="mt-1 break-words text-sm font-medium">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="space-y-3 border-t border-border/60 pt-4">
+                  <h2 className="text-sm font-semibold">Datos del legajo</h2>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {[
+                      ["ID de legajo", displayValue(selectedRow.legajo.idLegajo)],
+                      ["UDO presupuestaria", udoLabel(selectedRow.legajo)],
+                      ["Secretaría", displayValue(selectedRow.legajo.secretaria?.nombre)],
+                      ["Dirección", displayValue(selectedRow.legajo.direccion?.nombre)],
+                      ["Unidad organizativa", displayValue(selectedRow.legajo.unidad?.nombre)],
+                      ["Sector", displayValue(selectedRow.legajo.sector?.nombre)],
+                      [
+                        "Relación laboral",
+                        displayValue(selectedRow.legajo.relacionLaboral?.descripcion),
+                      ],
+                      [
+                        "Escalafón",
+                        displayValue(selectedRow.legajo.categoria?.escalafon?.descripcion),
+                      ],
+                      ["Categoría", displayValue(selectedRow.legajo.categoria?.descripcion)],
+                      ["Agrupamiento", displayValue(selectedRow.legajo.agrupamiento?.descripcion)],
+                      ["Función", displayValue(selectedRow.legajo.funcion?.descripcion)],
+                      [
+                        "Dependencia",
+                        displayValue(selectedRow.legajo.dependenciaRef?.idDependencia),
+                      ],
+                      ["Título asignado", displayValue(selectedRow.legajo.titulo?.descripcion)],
+                      ["Afectado", selectedRow.legajo.afectado ? "Sí" : "No"],
+                      ["Controlado", selectedRow.legajo.controlado ? "Sí" : "No"],
+                      ["Controlado el", formatDateTime(selectedRow.legajo.controladoAt)],
+                    ].map(([label, value]) => (
+                      <div key={label} className="rounded-lg border border-border/60 p-3">
+                        <p className="text-xs text-muted-foreground">{label}</p>
+                        <p className="mt-1 break-words text-sm font-medium">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="space-y-3 border-t border-border/60 pt-4">
+                  <h2 className="text-sm font-semibold">Novedades</h2>
+                  {loadingNovedades ? (
+                    <p className="text-sm text-muted-foreground">Cargando novedades...</p>
+                  ) : novedadesError ? (
+                    <p role="alert" className="text-sm text-destructive">
+                      No se pudieron cargar las novedades: {novedadesError}
+                    </p>
+                  ) : novedades.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No hay novedades cargadas.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {novedades.map((novedad) => (
+                        <div
+                          key={novedad.idNovedad}
+                          className="rounded-lg border border-border/60 p-3"
+                        >
+                          <p className="font-medium">{novedad.tipoNovedad}</p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {formatIsoDate(novedad.fechaDesde)} al{" "}
+                            {formatIsoDate(novedad.fechaHasta)}
+                            {novedad.dias === null ? "" : ` · ${novedad.dias} días`}
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm">
+                            {novedad.observaciones || "Sin observaciones"}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

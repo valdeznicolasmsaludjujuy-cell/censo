@@ -30,6 +30,10 @@ public class UdoPresupuestariaService {
         return repository.findById(scope.idUdo()).map(List::of).orElseGet(List::of);
     }
 
+    public List<UdoPresupuestaria> listarDestinosTraslado() {
+        return repository.findByEstadoTrueOrderByCodigoAsc();
+    }
+
     public UdoPresupuestaria buscarPorId(Long id) {
         udoScopeService.requireUdo(id);
         return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("No existe UDO con id " + id));

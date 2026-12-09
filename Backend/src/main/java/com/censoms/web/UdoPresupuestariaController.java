@@ -21,6 +21,12 @@ public class UdoPresupuestariaController {
     @PreAuthorize("hasAnyAuthority('PERSONAS_READ','ROLES_READ')")
     public List<UdoPresupuestaria> listar() { return service.listar(); }
 
+    @GetMapping("/destinos-traslado")
+    @PreAuthorize("hasAuthority('PERSONAS_READ')")
+    public List<UdoPresupuestaria> listarDestinosTraslado() {
+        return service.listarDestinosTraslado();
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('PERSONAS_READ','ROLES_READ')")
     public UdoPresupuestaria buscarPorId(@PathVariable Long id) { return service.buscarPorId(id); }

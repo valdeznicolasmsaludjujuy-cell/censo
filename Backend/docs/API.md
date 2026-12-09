@@ -123,6 +123,8 @@ El objeto `legajo` puede incluir `idUdo`, `idSecretaria`, `idDireccion`, `idUnid
 `idSector`, `idRelacionLaboral`, `idCategoria`, `idAgrupamiento`, `idFuncion` e
 `idDependencia`, `idTitulo` como identificadores numéricos opcionales. Se guarda junto con la persona en la
 misma transacción. Si se envía al actualizar, los valores omitidos limpian la relación existente.
+Para cambiar la UDO de un legajo existente, no se debe modificar `idUdo` directamente con `PUT`;
+se debe solicitar un traslado y esperar la verificación de la UDO destino.
 Cada elemento de `novedades` requiere `idTipoNovedad`, `fechaDesde` y `fechaHasta`
 (`yyyy-MM-dd`); admite `observaciones`. `dias` se calcula y persiste como días calendario
 inclusivos, contando ambas fechas. La fecha hasta no puede ser anterior a la fecha desde. El
@@ -270,6 +272,21 @@ Requiere la autoridad `PERSONAS_READ`.
 
 Devuelve los legajos registrados con sus relaciones de título y función. Requiere la autoridad
 `PERSONAS_READ`.
+
+### Verificación de traslados entre UDO
+
+El legajo debe estar marcado como afectado. La solicitud queda pendiente sin modificar la UDO del
+legajo y solo aparece en la bandeja de revisión de la UDO destino. Una persona con acceso de
+escritura a esa UDO puede aceptarla o rechazarla. Al aceptar, el legajo cambia a la UDO destino y
+se limpian las relaciones de secretaría, dirección, unidad, sector y dependencia para que puedan
+completarse nuevamente. Al rechazar, el legajo permanece en la UDO anterior.
+
+| Método | Ruta | Descripción | Autoridad |
+|---|---|---|---|
+| `GET` | `/api/udos/destinos-traslado` | Lista UDO activas disponibles como destino. | `PERSONAS_READ` |
+| `POST` | `/api/legajos/traslados/persona/{idPersona}` | Solicita el traslado y marca el legajo como afectado. Cuerpo: `{"idUdoDestino": 2, "afectado": true}`. | `PERSONAS_WRITE` |
+| `GET` | `/api/legajos/traslados/pendientes` | Lista solicitudes pendientes para la UDO del usuario. Incluye UDO anterior y destino. | `PERSONAS_READ` |
+| `POST` | `/api/legajos/traslados/{idTraslado}/decision` | Resuelve con `{"aceptado": true}` o `{"aceptado": false}`. | `PERSONAS_WRITE` |
 
 ### `GET /api/novedades/persona/{idPersona}`
 

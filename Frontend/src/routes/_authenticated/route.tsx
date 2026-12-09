@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Buildings,
   ChartBar,
@@ -7,12 +7,13 @@ import {
   ClipboardText,
   GearSix,
   SignOut,
+  ArrowsLeftRight,
   UsersThree,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { getSession, isAdmin, signOut } from "@/lib/auth";
+import { getSession, isAdmin, refreshSession, signOut, type Session } from "@/lib/auth";
 
 const roleLabels: Record<string, string> = {
   ADMIN: "Administrador",
@@ -37,8 +38,29 @@ export const Route = createFileRoute("/_authenticated")({
 function Layout() {
   const { session } = Route.useRouteContext();
   const navigate = useNavigate();
+  const [activeSession, setActiveSession] = useState<Session>(session);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const admin = isAdmin(session);
+  const admin = isAdmin(activeSession);
+
+  useEffect(() => {
+    let active = true;
+    refreshSession()
+      .then((freshSession) => {
+        if (active && freshSession) setActiveSession(freshSession);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          toast.error(
+            error instanceof Error
+              ? `No se pudieron actualizar los datos de sesión: ${error.message}`
+              : "No se pudieron actualizar los datos de sesión",
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleSignOut() {
     setIsSigningOut(true);
@@ -54,7 +76,7 @@ function Layout() {
   }
 
   const initials =
-    (session.apellidoNombre || session.email)
+    (activeSession.apellidoNombre || activeSession.email)
       .split(/[\s@._-]+/)
       .filter(Boolean)
       .map((part) => part[0])
@@ -62,7 +84,10 @@ function Layout() {
       .slice(0, 2)
       .toLocaleUpperCase("es-AR") || "??";
 
-  const roleLabel = session.roles.map((r) => roleLabels[r] ?? r).join(", ") || "Sin rol";
+  const roleLabel = activeSession.roles.map((r) => roleLabels[r] ?? r).join(", ") || "Sin rol";
+  const udoLabel = activeSession.todasUdos || activeSession.roles.includes("ADMIN")
+    ? "Todas las UDO"
+    : activeSession.udoDescripcion || "Sin UDO";
 
   const linkCls =
     "group flex items-center gap-2 whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-sm font-semibold text-sidebar-foreground/65 transition-all duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground lg:w-full lg:gap-3";
@@ -122,6 +147,17 @@ function Layout() {
             >
               <CheckSquare className="h-4 w-4 shrink-0" />
               <span className="truncate">Datos controlados</span>
+            </Link>
+
+            <Link
+              to="/traslados"
+              className={linkCls + " flex-none justify-start"}
+              activeProps={{
+                className: `${linkCls} flex-none justify-start ${activeLinkCls}`,
+              }}
+            >
+              <ArrowsLeftRight className="h-4 w-4 shrink-0" />
+              <span className="truncate">Verificar traslados</span>
             </Link>
 
             <Link
@@ -188,10 +224,13 @@ function Layout() {
                   Sesión activa
                 </p>
                 <p className="truncate text-xs font-medium text-sidebar-foreground/80">
-                  {session.email}
+                  {activeSession.email}
                 </p>
                 <p className="mt-0.5 text-[10px] font-medium text-sidebar-foreground/55">
                   {roleLabel}
+                </p>
+                <p className="mt-0.5 truncate text-[10px] font-medium text-sidebar-foreground/55">
+                  UDO: {udoLabel}
                 </p>
               </div>
             </div>

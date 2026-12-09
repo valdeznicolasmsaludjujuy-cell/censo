@@ -14,6 +14,7 @@ public class LegajoRequest {
     private Long idDependencia;
     private Long idTitulo;
     private Boolean afectado;
+    private Boolean controlado;
 
     public Long getIdUdo() { return idUdo; }
     public void setIdUdo(Long idUdo) { this.idUdo = idUdo; }
@@ -39,11 +40,13 @@ public class LegajoRequest {
     public void setIdTitulo(Long idTitulo) { this.idTitulo = idTitulo; }
     public Boolean getAfectado() { return afectado; }
     public void setAfectado(Boolean afectado) { this.afectado = afectado; }
+    public Boolean getControlado() { return controlado; }
+    public void setControlado(Boolean controlado) { this.controlado = controlado; }
 
     public boolean hasValues() {
         return idUdo != null || idSecretaria != null || idDireccion != null || idUnidad != null
                 || idSector != null || idRelacionLaboral != null || idCategoria != null
                 || idAgrupamiento != null || idFuncion != null || idDependencia != null
-                || idTitulo != null || Boolean.TRUE.equals(afectado);
+                || idTitulo != null || Boolean.TRUE.equals(afectado) || controlado != null;
     }
 }

@@ -82,6 +82,7 @@ export interface PersonaRequest {
 
 export interface LegajoRequest {
   afectado?: boolean | undefined;
+  controlado?: boolean | undefined;
   idUdo?: number | undefined;
   idSecretaria?: number | undefined;
   idDireccion?: number | undefined;
@@ -132,6 +133,20 @@ export interface Legajo {
   titulo?: { idTitulo: number; descripcion: string } | null;
 }
 
+export interface TrasladoUdo {
+  idTraslado: number;
+  idLegajo: number;
+  idPersona: number;
+  apellidoNombre: string;
+  dni?: string | null;
+  idUdoAnterior: number;
+  udoAnterior: string;
+  idUdoActual: number;
+  udoActual: string;
+  estado: "PENDIENTE" | "ACEPTADO" | "RECHAZADO";
+  solicitadoAt: string;
+}
+
 export const personasApi = {
   list: () => apiRequest<Persona[]>("/personas"),
   getById: (id: number) => apiRequest<Persona>(`/personas/${id}`),
@@ -144,6 +159,20 @@ export const personasApi = {
   update: (id: number, data: PersonaRequest) =>
     apiRequest<Persona>(`/personas/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   remove: (id: number) => apiRequest<void>(`/personas/${id}`, { method: "DELETE" }),
+};
+
+export const trasladosUdoApi = {
+  listPending: () => apiRequest<TrasladoUdo[]>("/legajos/traslados/pendientes"),
+  request: (idPersona: number, idUdoDestino: number) =>
+    apiRequest<TrasladoUdo>(`/legajos/traslados/persona/${idPersona}`, {
+      method: "POST",
+      body: JSON.stringify({ idUdoDestino, afectado: true }),
+    }),
+  decide: (idTraslado: number, aceptado: boolean) =>
+    apiRequest<TrasladoUdo>(`/legajos/traslados/${idTraslado}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ aceptado }),
+    }),
 };
 
 export interface Usuario {
@@ -253,6 +282,7 @@ export interface UdoRequest {
 }
 export const udosApi = {
   list: () => apiRequest<Udo[]>("/udos"),
+  listTransferDestinations: () => apiRequest<Udo[]>("/udos/destinos-traslado"),
   create: (data: UdoRequest) =>
     apiRequest<Udo>("/udos", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: UdoRequest) =>

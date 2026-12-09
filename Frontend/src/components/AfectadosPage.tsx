@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowClockwise, MagnifyingGlass, WarningCircle } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { compareSpanish } from "@/lib/catalogs";
-import { personasApi, type Legajo, type Persona } from "@/lib/api";
+import type { Legajo, Persona } from "@/lib/api";
+import { useRegistryData } from "@/lib/useRegistryData";
 
 type AffectedRow = { legajo: Legajo; persona: Persona };
 
@@ -23,35 +24,18 @@ function udoLabel(legajo: Legajo): string {
 }
 
 export function AfectadosPage() {
-  const [personas, setPersonas] = useState<Persona[]>([]);
-  const [legajos, setLegajos] = useState<Legajo[]>([]);
+  const { personas, legajos, loading, refreshing, error, refresh } = useRegistryData();
   const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  async function load() {
     try {
-      const [personasData, legajosData] = await Promise.all([
-        personasApi.list(),
-        personasApi.listLegajos(),
-      ]);
-      setPersonas(personasData);
-      setLegajos(legajosData);
+      await refresh();
     } catch (loadError) {
       const message =
         loadError instanceof Error ? loadError.message : "No se pudieron cargar los afectados";
-      setError(message);
       toast.error(message);
-    } finally {
-      setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  }
 
   const rows = useMemo(() => {
     const peopleById = new Map(personas.map((persona) => [persona.idPersona, persona]));
@@ -101,8 +85,8 @@ export function AfectadosPage() {
               Legajos marcados como afectados, agrupados por su UDO actual.
             </p>
           </div>
-          <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>
-            <ArrowClockwise className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />
+          <Button type="button" variant="outline" onClick={() => void load()} disabled={refreshing}>
+            <ArrowClockwise className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />
             Actualizar datos
           </Button>
         </header>

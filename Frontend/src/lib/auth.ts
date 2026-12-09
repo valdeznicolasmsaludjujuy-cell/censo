@@ -4,6 +4,9 @@ export interface Session {
   roles: string[];
   permisos: string[];
   mustChangePassword: boolean;
+  idUdo?: number | null;
+  udoDescripcion?: string | null;
+  todasUdos: boolean;
   token: string;
 }
 
@@ -22,6 +25,9 @@ export function getSession(): Session | null {
       roles: Array.isArray(parsed.roles) ? parsed.roles : [],
       permisos: Array.isArray(parsed.permisos) ? parsed.permisos : [],
       mustChangePassword: parsed.mustChangePassword === true,
+      idUdo: typeof parsed.idUdo === "number" ? parsed.idUdo : null,
+      udoDescripcion: typeof parsed.udoDescripcion === "string" ? parsed.udoDescripcion : null,
+      todasUdos: parsed.todasUdos === true,
       token: parsed.token,
     };
   } catch {
@@ -59,6 +65,9 @@ interface AuthResponse {
   mustChangePassword: boolean;
   roles: string[];
   permisos: string[];
+  idUdo?: number | null;
+  udoDescripcion?: string | null;
+  todasUdos?: boolean;
 }
 
 export async function signIn(email: string, password: string): Promise<Session> {
@@ -75,7 +84,33 @@ export async function signIn(email: string, password: string): Promise<Session> 
     roles: data.roles ?? [],
     permisos: data.permisos ?? [],
     mustChangePassword: data.mustChangePassword === true,
+    idUdo: data.idUdo ?? null,
+    udoDescripcion: data.udoDescripcion ?? null,
+    todasUdos: data.todasUdos === true,
     token: data.token,
+  };
+  saveSession(session);
+  return session;
+}
+
+export async function refreshSession(): Promise<Session | null> {
+  const current = getSession();
+  if (!current) return null;
+
+  const response = await fetch(`${API_URL}/auth/me`, {
+    headers: { Authorization: `Bearer ${current.token}` },
+  });
+  const data = await parseResponse<AuthResponse>(response);
+  const session: Session = {
+    ...current,
+    email: data.email,
+    apellidoNombre: data.apellidoNombre ?? "",
+    roles: data.roles ?? [],
+    permisos: data.permisos ?? [],
+    mustChangePassword: data.mustChangePassword === true,
+    idUdo: data.idUdo ?? null,
+    udoDescripcion: data.udoDescripcion ?? null,
+    todasUdos: data.todasUdos === true,
   };
   saveSession(session);
   return session;

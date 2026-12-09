@@ -17,6 +17,7 @@ import com.censoms.repository.NovedadRepository;
 import com.censoms.repository.PersonaRepository;
 import com.censoms.repository.RolRepository;
 import com.censoms.repository.TipoNovedadRepository;
+import com.censoms.repository.TrasladoUdoRepository;
 import com.censoms.repository.TituloRepository;
 import com.censoms.repository.UdoPresupuestariaRepository;
 import com.censoms.repository.UsuarioRepository;
@@ -79,6 +80,9 @@ class PersonaControllerTest {
     private HistorialLaboralRepository historialLaboralRepository;
 
     @Autowired
+    private TrasladoUdoRepository trasladoUdoRepository;
+
+    @Autowired
     private TipoNovedadRepository tipoNovedadRepository;
 
     @Autowired
@@ -90,6 +94,7 @@ class PersonaControllerTest {
     @BeforeEach
     void limpiar() {
         novedadRepository.deleteAll();
+        trasladoUdoRepository.deleteAll();
         historialLaboralRepository.deleteAll();
         legajoRepository.deleteAll();
         repository.deleteAll();
@@ -213,16 +218,23 @@ class PersonaControllerTest {
         PersonaRequest edicion = new PersonaRequest();
         edicion.setApellidoNombre("Persona editada");
         edicion.setDni("87654321");
+        legajo.setAfectado(true);
+        legajo.setControlado(true);
         edicion.setLegajo(legajo);
         mockMvc.perform(put("/api/personas/{id}", idPersona)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(edicion)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.apellidoNombre").value("Persona editada"));
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.afectado").value(true))
+                .andExpect(jsonPath("$.controlado").value(true))
+                .andExpect(jsonPath("$.controladoAt").isNotEmpty());
     }
 
     @Test
-    void cambiaUdoDeLegajoAfectadoYGuardaElMovimientoEnHistoriaLaboral() throws Exception {
+    void cambioDeUdoAfectadoRequiereVerificacionYRegistraElMovimientoAlAceptar() throws Exception {
         UdoPresupuestaria udoAnterior = guardarUdo("HISTORIAL-ANTERIOR");
         UdoPresupuestaria udoNueva = guardarUdo("HISTORIAL-NUEVA");
 
@@ -231,6 +243,7 @@ class PersonaControllerTest {
         alta.setDni("76543210");
         LegajoRequest legajoInicial = new LegajoRequest();
         legajoInicial.setIdUdo(udoAnterior.getIdUdo());
+        legajoInicial.setAfectado(false);
         alta.setLegajo(legajoInicial);
         MvcResult resultado = mockMvc.perform(post("/api/personas")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -256,11 +269,51 @@ class PersonaControllerTest {
         mockMvc.perform(put("/api/personas/{id}", idPersona)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(edicion)))
-                .andExpect(status().isOk());
+                .andExpect(status().isBadRequest());
+
+        com.censoms.domain.Legajo legajoAnterior = legajoRepository
+                .findFirstByPersona_IdPersonaOrderByIdLegajoDesc(idPersona)
+                .orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(udoAnterior.getIdUdo(), legajoAnterior.getUdo().getIdUdo());
+        org.junit.jupiter.api.Assertions.assertTrue(legajoAnterior.isControlado());
+
+        MvcResult solicitudResultado = mockMvc.perform(post("/api/legajos/traslados/persona/{idPersona}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of(
+                                        "idUdoDestino", udoNueva.getIdUdo(),
+                                        "afectado", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.udoAnterior").value(
+                        udoAnterior.getCodigo() + " - HISTORIAL-ANTERIOR"))
+                .andExpect(jsonPath("$.udoActual").value(
+                        udoNueva.getCodigo() + " - HISTORIAL-NUEVA"))
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andReturn();
+        long idTraslado = objectMapper.readTree(solicitudResultado.getResponse().getContentAsString())
+                .get("idTraslado").asLong();
 
         mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.afectado").value(true))
+                .andExpect(jsonPath("$.controlado").value(false))
+                .andExpect(jsonPath("$.udo.idUdo").value(udoAnterior.getIdUdo()));
+        mockMvc.perform(get("/api/legajos/traslados/pendientes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idPersona").value(idPersona))
+                .andExpect(jsonPath("$[0].udoAnterior").value(
+                        udoAnterior.getCodigo() + " - HISTORIAL-ANTERIOR"))
+                .andExpect(jsonPath("$[0].udoActual").value(
+                        udoNueva.getCodigo() + " - HISTORIAL-NUEVA"));
+
+        mockMvc.perform(post("/api/legajos/traslados/{idTraslado}/decision", idTraslado)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"aceptado\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ACEPTADO"));
+
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.controlado").value(false))
                 .andExpect(jsonPath("$.udo.idUdo").value(udoNueva.getIdUdo()));
         mockMvc.perform(get("/api/legajos"))
@@ -269,8 +322,8 @@ class PersonaControllerTest {
                 .andExpect(jsonPath("$[0].udo.idUdo").value(udoNueva.getIdUdo()));
 
         List<HistorialLaboral> movimientos = historialLaboralRepository.findAll();
-        org.junit.jupiter.api.Assertions.assertEquals(1, movimientos.size());
-        HistorialLaboral movimiento = movimientos.get(0);
+        org.junit.jupiter.api.Assertions.assertEquals(2, movimientos.size());
+        HistorialLaboral movimiento = movimientos.get(movimientos.size() - 1);
         org.junit.jupiter.api.Assertions.assertEquals("CAMBIO_UDO_AFECTADO", movimiento.getMovimiento());
         org.junit.jupiter.api.Assertions.assertEquals(
                 udoAnterior.getIdUdo(),
@@ -282,6 +335,7 @@ class PersonaControllerTest {
         mockMvc.perform(delete("/api/personas/{id}", idPersona))
                 .andExpect(status().isNoContent());
         org.junit.jupiter.api.Assertions.assertTrue(historialLaboralRepository.findAll().isEmpty());
+        org.junit.jupiter.api.Assertions.assertTrue(trasladoUdoRepository.findAll().isEmpty());
     }
 
     private JsonNode leerDatosHistorial(String datos) throws Exception {

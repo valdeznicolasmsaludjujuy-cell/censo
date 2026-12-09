@@ -20,16 +20,19 @@ public class PersonaService {
     private final LegajoService legajoService;
     private final NovedadService novedadService;
     private final UdoScopeService udoScopeService;
+    private final TrasladoUdoService trasladoUdoService;
 
     public PersonaService(
             PersonaRepository repository,
             LegajoService legajoService,
             NovedadService novedadService,
-            UdoScopeService udoScopeService) {
+            UdoScopeService udoScopeService,
+            TrasladoUdoService trasladoUdoService) {
         this.repository = repository;
         this.legajoService = legajoService;
         this.novedadService = novedadService;
         this.udoScopeService = udoScopeService;
+        this.trasladoUdoService = trasladoUdoService;
     }
 
     public List<Persona> listar() {
@@ -68,6 +71,13 @@ public class PersonaService {
     public Persona actualizar(Long id, PersonaRequest request) {
         Persona persona = buscarPorId(id);
         if (request.getLegajo() != null) {
+            Legajo legajoActual = legajoService.buscarPorPersona(id).orElse(null);
+            if (legajoActual != null && request.getLegajo().getIdUdo() != null
+                    && !request.getLegajo().getIdUdo().equals(
+                    legajoActual.getUdo() == null ? null : legajoActual.getUdo().getIdUdo())) {
+                throw new IllegalArgumentException(
+                        "Solicitá un traslado y esperá la verificación de la UDO de destino");
+            }
             udoScopeService.requireUdo(request.getLegajo().getIdUdo());
         }
         if (request.getDni() != null
@@ -84,6 +94,7 @@ public class PersonaService {
     public void eliminar(Long id) {
         Persona persona = buscarPorId(id);
         novedadService.eliminarPorPersona(id);
+        trasladoUdoService.eliminarPorPersona(id);
         legajoService.eliminarPorPersona(id);
         repository.delete(persona);
     }

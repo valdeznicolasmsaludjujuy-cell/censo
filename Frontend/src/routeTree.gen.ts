@@ -18,6 +18,7 @@ import { Route as AuthenticatedAfectadosRouteImport } from './routes/_authentica
 import { Route as AuthenticatedControladosRouteImport } from './routes/_authenticated/controlados'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedPlanillaRouteImport } from './routes/_authenticated/planilla'
+import { Route as AuthenticatedTrasladosRouteImport } from './routes/_authenticated/traslados'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
 
 const IndexRoute = IndexRouteImport.update({
@@ -65,6 +66,11 @@ const AuthenticatedPlanillaRoute = AuthenticatedPlanillaRouteImport.update({
   path: '/planilla',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTrasladosRoute = AuthenticatedTrasladosRouteImport.update({
+  id: '/traslados',
+  path: '/traslados',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/controlados': typeof AuthenticatedControladosRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/planilla': typeof AuthenticatedPlanillaRoute
+  '/traslados': typeof AuthenticatedTrasladosRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
 }
 export interface FileRoutesByTo {
@@ -91,6 +98,7 @@ export interface FileRoutesByTo {
   '/controlados': typeof AuthenticatedControladosRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/planilla': typeof AuthenticatedPlanillaRoute
+  '/traslados': typeof AuthenticatedTrasladosRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
 }
 export interface FileRoutesById {
@@ -104,6 +112,7 @@ export interface FileRoutesById {
   '/_authenticated/controlados': typeof AuthenticatedControladosRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/planilla': typeof AuthenticatedPlanillaRoute
+  '/_authenticated/traslados': typeof AuthenticatedTrasladosRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
 }
 export interface FileRouteTypes {
@@ -117,6 +126,7 @@ export interface FileRouteTypes {
     | '/controlados'
     | '/dashboard'
     | '/planilla'
+    | '/traslados'
     | '/usuarios'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -128,6 +138,7 @@ export interface FileRouteTypes {
     | '/controlados'
     | '/dashboard'
     | '/planilla'
+    | '/traslados'
     | '/usuarios'
   id:
     | '__root__'
@@ -140,6 +151,7 @@ export interface FileRouteTypes {
     | '/_authenticated/controlados'
     | '/_authenticated/dashboard'
     | '/_authenticated/planilla'
+    | '/_authenticated/traslados'
     | '/_authenticated/usuarios'
   fileRoutesById: FileRoutesById
 }
@@ -215,6 +227,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPlanillaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/traslados': {
+      id: '/_authenticated/traslados'
+      path: '/traslados'
+      fullPath: '/traslados'
+      preLoaderRoute: typeof AuthenticatedTrasladosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/usuarios': {
       id: '/_authenticated/usuarios'
       path: '/usuarios'
@@ -231,6 +250,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedControladosRoute: typeof AuthenticatedControladosRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedPlanillaRoute: typeof AuthenticatedPlanillaRoute
+  AuthenticatedTrasladosRoute: typeof AuthenticatedTrasladosRoute
   AuthenticatedUsuariosRoute: typeof AuthenticatedUsuariosRoute
 }
 
@@ -240,6 +260,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedControladosRoute: AuthenticatedControladosRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedPlanillaRoute: AuthenticatedPlanillaRoute,
+  AuthenticatedTrasladosRoute: AuthenticatedTrasladosRoute,
   AuthenticatedUsuariosRoute: AuthenticatedUsuariosRoute,
 }
 

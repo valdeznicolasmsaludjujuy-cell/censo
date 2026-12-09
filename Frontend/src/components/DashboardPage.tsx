@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ArrowClockwise, ClipboardText, UsersThree, UserMinus } from "@phosphor-icons/react";
 import { Bar, BarChart, Cell, CartesianGrid, Pie, PieChart, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { personasApi, type Legajo, type Persona } from "@/lib/api";
+import type { Legajo, Persona } from "@/lib/api";
 import { compareSpanish } from "@/lib/catalogs";
+import { useRegistryData } from "@/lib/useRegistryData";
 
 type Distribution = { label: string; count: number; color: string };
 
@@ -205,36 +206,19 @@ function DistributionCard({
 }
 
 export function DashboardPage() {
-  const [personas, setPersonas] = useState<Persona[]>([]);
-  const [legajos, setLegajos] = useState<Legajo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { personas, legajos, loading, refreshing, error, refresh } = useRegistryData();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  async function load() {
     try {
-      const [personasData, legajosData] = await Promise.all([
-        personasApi.list(),
-        personasApi.listLegajos(),
-      ]);
-      setPersonas(personasData);
-      setLegajos(legajosData);
+      await refresh();
     } catch (loadError) {
       const message =
         loadError instanceof Error
           ? loadError.message
           : "No se pudieron cargar las estadísticas del dashboard";
-      setError(message);
       toast.error(message);
-    } finally {
-      setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  }
 
   const currentLegajos = useMemo(() => latestLegajos(legajos), [legajos]);
   const peopleWithLegajo = useMemo(
@@ -270,8 +254,8 @@ export function DashboardPage() {
               Indicadores del personal cargado y su estructura organizativa.
             </p>
           </div>
-          <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>
-            <ArrowClockwise className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />
+          <Button type="button" variant="outline" onClick={() => void load()} disabled={refreshing}>
+            <ArrowClockwise className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />
             Actualizar datos
           </Button>
         </header>
@@ -282,7 +266,12 @@ export function DashboardPage() {
             className="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
           >
             <span>No se pudieron consultar las APIs de personas y legajos: {error}</span>
-            <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void load()}
+              disabled={refreshing}
+            >
               Reintentar
             </Button>
           </div>
