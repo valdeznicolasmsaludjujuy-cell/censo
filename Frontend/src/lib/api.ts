@@ -177,7 +177,7 @@ export const trasladosUdoApi = {
 
 export interface Usuario {
   idUsuario: number;
-  email: string;
+  username: string;
   apellidoNombre: string;
   enabled: boolean;
   mustChangePassword: boolean;
@@ -188,7 +188,7 @@ export interface Usuario {
 }
 
 export interface UsuarioRequest {
-  email: string;
+  username: string;
   apellidoNombre: string;
   password?: string | undefined;
   enabled: boolean;

@@ -47,15 +47,15 @@ public class UsuarioService {
 
     @Transactional
     public UsuarioResponse crear(UsuarioRequest request) {
-        String email = normalizeEmail(request.getEmail());
-        if (usuarioRepository.existsByEmail(email)) {
-            throw new DuplicateResourceException("Ya existe un usuario con email " + email);
+        String username = normalizeUsername(request.getUsername());
+        if (usuarioRepository.existsByUsername(username)) {
+            throw new DuplicateResourceException("Ya existe un usuario con nombre de usuario " + username);
         }
         if (request.getPassword() == null || request.getPassword().isBlank()) {
             throw new IllegalArgumentException("La contraseña es obligatoria al crear un usuario");
         }
         Usuario usuario = new Usuario();
-        usuario.setEmail(email);
+        usuario.setUsername(username);
         usuario.setApellidoNombre(request.getApellidoNombre().trim());
         usuario.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         usuario.setEnabled(request.isEnabled());
@@ -69,11 +69,11 @@ public class UsuarioService {
     @Transactional
     public UsuarioResponse actualizar(Long id, UsuarioRequest request) {
         Usuario usuario = getUsuario(id);
-        String email = normalizeEmail(request.getEmail());
-        if (!email.equals(usuario.getEmail()) && usuarioRepository.existsByEmail(email)) {
-            throw new DuplicateResourceException("Ya existe un usuario con email " + email);
+        String username = normalizeUsername(request.getUsername());
+        if (!username.equals(usuario.getUsername()) && usuarioRepository.existsByUsername(username)) {
+            throw new DuplicateResourceException("Ya existe un usuario con nombre de usuario " + username);
         }
-        usuario.setEmail(email);
+        usuario.setUsername(username);
         usuario.setApellidoNombre(request.getApellidoNombre().trim());
         usuario.setEnabled(request.isEnabled());
         usuario.setMustChangePassword(request.isMustChangePassword());
@@ -124,14 +124,14 @@ public class UsuarioService {
                                 "No existe UDO con id " + request.getIdUdo())));
     }
 
-    private String normalizeEmail(String email) {
-        return email.toLowerCase().trim();
+    private String normalizeUsername(String username) {
+        return username.toLowerCase().trim();
     }
 
     private UsuarioResponse toResponse(Usuario u) {
         boolean todasUdos = u.isTodasUdos()
                 || u.getRoles().stream().anyMatch(rol -> "ADMIN".equals(rol.getCodigo()));
-        return new UsuarioResponse(u.getIdUsuario(), u.getEmail(), u.getApellidoNombre(), u.isEnabled(),
+        return new UsuarioResponse(u.getIdUsuario(), u.getUsername(), u.getApellidoNombre(), u.isEnabled(),
                 u.isMustChangePassword(),
                 todasUdos || u.getUdo() == null ? null : u.getUdo().getIdUdo(),
                 todasUdos || u.getUdo() == null ? null : u.getUdo().getDescripcion(),

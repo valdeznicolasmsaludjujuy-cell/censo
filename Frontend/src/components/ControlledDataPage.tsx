@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowClockwise, CheckCircle, Eye, MagnifyingGlass } from "@phosphor-icons/react";
+import {
+  ArrowClockwise,
+  CheckCircle,
+  DownloadSimple,
+  Eye,
+  MagnifyingGlass,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +28,7 @@ import { compareSpanish } from "@/lib/catalogs";
 import { personasApi, type Legajo, type NovedadResponse, type Persona } from "@/lib/api";
 import { formatIsoDate } from "@/lib/utils";
 import { useRegistryData } from "@/lib/useRegistryData";
+import { exportExcel, exportPdf } from "@/lib/exportReports";
 
 type ControlledRow = { legajo: Legajo; persona: Persona };
 
@@ -60,6 +67,7 @@ export function ControlledDataPage() {
   const [novedades, setNovedades] = useState<NovedadResponse[]>([]);
   const [loadingNovedades, setLoadingNovedades] = useState(false);
   const [novedadesError, setNovedadesError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
 
   useEffect(() => {
     if (!selectedRow) return;
@@ -94,6 +102,28 @@ export function ControlledDataPage() {
       const message =
         loadError instanceof Error ? loadError.message : "No se pudieron cargar los datos";
       toast.error(message);
+    }
+  }
+
+  async function downloadReport(format: "excel" | "pdf") {
+    if (rows.length === 0) {
+      toast.error("No hay registros controlados para exportar");
+      return;
+    }
+
+    setExporting(format);
+    try {
+      const reportPersonas = rows.map(({ persona }) => persona);
+      const reportLegajos = rows.map(({ legajo }) => legajo);
+      if (format === "excel") await exportExcel(reportPersonas, reportLegajos);
+      else await exportPdf(reportPersonas, reportLegajos);
+      toast.success(format === "excel" ? "Reporte Excel descargado" : "Reporte PDF descargado");
+    } catch (exportError) {
+      toast.error(
+        exportError instanceof Error ? exportError.message : "No se pudo generar el reporte",
+      );
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -141,10 +171,35 @@ export function ControlledDataPage() {
               Consulta de legajos controlados y su estructura organizativa.
             </p>
           </div>
-          <Button type="button" variant="outline" onClick={() => void load()} disabled={refreshing}>
-            <ArrowClockwise className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />
-            Actualizar datos
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void downloadReport("excel")}
+              disabled={loading || rows.length === 0 || exporting !== null}
+            >
+              <DownloadSimple className="mr-2 size-4" />
+              {exporting === "excel" ? "Generando Excel..." : "Descargar Excel"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void downloadReport("pdf")}
+              disabled={loading || rows.length === 0 || exporting !== null}
+            >
+              <DownloadSimple className="mr-2 size-4" />
+              {exporting === "pdf" ? "Generando PDF..." : "Descargar PDF"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void load()}
+              disabled={refreshing}
+            >
+              <ArrowClockwise className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />
+              Actualizar datos
+            </Button>
+          </div>
         </header>
 
         {error && (

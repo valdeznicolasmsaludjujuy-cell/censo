@@ -30,6 +30,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -101,6 +102,17 @@ class PersonaControllerTest {
         funcionRepository.deleteAll();
         tituloRepository.deleteAll();
         tipoNovedadRepository.deleteAll();
+    }
+
+    @Test
+    @WithAnonymousUser
+    void iniciarSesionConNombreDeUsuario() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"Admin123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("admin"))
+                .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
     @Test
@@ -186,7 +198,7 @@ class PersonaControllerTest {
     }
 
     @Test
-    @WithMockUser(username = "usuario-planilla@test.local",
+    @WithMockUser(username = "usuario-planilla",
             authorities = {"PERSONAS_READ", "PERSONAS_WRITE", "PERSONAS_DELETE"})
     void usuarioComunPuedeCrearYEditarPersonasDentroDeSuUdo() throws Exception {
         UdoPresupuestaria udo = new UdoPresupuestaria();
@@ -195,7 +207,7 @@ class PersonaControllerTest {
         udo = udoRepository.save(udo);
 
         Usuario usuario = new Usuario();
-        usuario.setEmail("usuario-planilla@test.local");
+        usuario.setUsername("usuario-planilla");
         usuario.setPasswordHash("test-password-hash");
         usuario.setUdo(udo);
         usuarioRepository.save(usuario);

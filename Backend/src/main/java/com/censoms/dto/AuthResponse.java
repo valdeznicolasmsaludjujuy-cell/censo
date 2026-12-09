@@ -5,7 +5,7 @@ import java.util.Set;
 public class AuthResponse {
     private String token;
     private String tokenType = "Bearer";
-    private String email;
+    private String username;
     private String apellidoNombre;
     private boolean mustChangePassword;
     private Set<String> roles;
@@ -16,7 +16,7 @@ public class AuthResponse {
 
     public AuthResponse(
             String token,
-            String email,
+            String username,
             String apellidoNombre,
             boolean mustChangePassword,
             Set<String> roles,
@@ -25,7 +25,7 @@ public class AuthResponse {
             String udoDescripcion,
             boolean todasUdos) {
         this.token = token;
-        this.email = email;
+        this.username = username;
         this.apellidoNombre = apellidoNombre;
         this.mustChangePassword = mustChangePassword;
         this.roles = roles;
@@ -37,7 +37,7 @@ public class AuthResponse {
 
     public String getToken() { return token; }
     public String getTokenType() { return tokenType; }
-    public String getEmail() { return email; }
+    public String getUsername() { return username; }
     public String getApellidoNombre() { return apellidoNombre; }
     public boolean isMustChangePassword() { return mustChangePassword; }
     public Set<String> getRoles() { return roles; }

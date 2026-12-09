@@ -19,7 +19,7 @@ public class UsuarioDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        return usuarioRepository.findByEmail(username.toLowerCase().trim())
+        return usuarioRepository.findByUsername(username.toLowerCase().trim())
                 .map(SecurityUser::new)
                 .orElseThrow(() -> new UsernameNotFoundException("Credenciales inválidas"));
     }

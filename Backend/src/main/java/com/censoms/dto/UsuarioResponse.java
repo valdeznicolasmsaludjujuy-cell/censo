@@ -4,7 +4,7 @@ import java.util.Set;
 
 public class UsuarioResponse {
     private Long idUsuario;
-    private String email;
+    private String username;
     private String apellidoNombre;
     private boolean enabled;
     private boolean mustChangePassword;
@@ -15,7 +15,7 @@ public class UsuarioResponse {
 
     public UsuarioResponse(
             Long idUsuario,
-            String email,
+            String username,
             String apellidoNombre,
             boolean enabled,
             boolean mustChangePassword,
@@ -24,7 +24,7 @@ public class UsuarioResponse {
             boolean todasUdos,
             Set<String> roles) {
         this.idUsuario = idUsuario;
-        this.email = email;
+        this.username = username;
         this.apellidoNombre = apellidoNombre;
         this.enabled = enabled;
         this.mustChangePassword = mustChangePassword;
@@ -35,7 +35,7 @@ public class UsuarioResponse {
     }
 
     public Long getIdUsuario() { return idUsuario; }
-    public String getEmail() { return email; }
+    public String getUsername() { return username; }
     public String getApellidoNombre() { return apellidoNombre; }
     public boolean isEnabled() { return enabled; }
     public boolean isMustChangePassword() { return mustChangePassword; }

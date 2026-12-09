@@ -39,7 +39,8 @@ public class AuthService {
     public AuthResponse login(AuthRequest request) {
         try {
             Authentication auth = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getEmail().toLowerCase().trim(), request.getPassword()));
+                    new UsernamePasswordAuthenticationToken(
+                            request.getUsername().toLowerCase().trim(), request.getPassword()));
             SecurityUser user = (SecurityUser) auth.getPrincipal();
             String token = jwtService.generateToken(user);
             return toResponse(token, user.getUsuario());
@@ -49,15 +50,15 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
-    public AuthResponse me(String email) {
-        Usuario usuario = usuarioRepository.findByEmail(email.toLowerCase().trim())
+    public AuthResponse me(String username) {
+        Usuario usuario = usuarioRepository.findByUsername(username.toLowerCase().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
         return toResponse(null, usuario);
     }
 
     @Transactional
-    public void changePassword(String email, ChangePasswordRequest request) {
-        Usuario usuario = usuarioRepository.findByEmail(email.toLowerCase().trim())
+    public void changePassword(String username, ChangePasswordRequest request) {
+        Usuario usuario = usuarioRepository.findByUsername(username.toLowerCase().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
         if (!passwordEncoder.matches(request.getCurrentPassword(), usuario.getPasswordHash())) {
             throw new BadCredentialsException("Contraseña actual incorrecta");
@@ -80,7 +81,7 @@ public class AuthService {
                 || usuario.getRoles().stream().anyMatch(r -> "ADMIN".equals(r.getCodigo()));
         return new AuthResponse(
                 token,
-                usuario.getEmail(),
+                usuario.getUsername(),
                 usuario.getApellidoNombre(),
                 usuario.isMustChangePassword(),
                 roles,

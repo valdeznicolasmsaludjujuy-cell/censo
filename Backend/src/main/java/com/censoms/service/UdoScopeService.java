@@ -34,7 +34,7 @@ public class UdoScopeService {
         if (authentication.getPrincipal() instanceof SecurityUser securityUser) {
             usuario = securityUser.getUsuario();
         } else {
-            usuario = usuarioRepository.findByEmail(authentication.getName().toLowerCase().trim())
+            usuario = usuarioRepository.findByUsername(authentication.getName().toLowerCase().trim())
                     .orElseThrow(() -> new AccessDeniedException(
                             "No se pudo determinar el alcance de UDO del usuario"));
         }

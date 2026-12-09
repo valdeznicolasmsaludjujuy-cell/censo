@@ -9,7 +9,7 @@ export function useRegistryData() {
   const query = useQuery({
     queryKey: [
       "personas-legajos",
-      session?.email ?? "",
+      session?.username ?? "",
       session?.idUdo ?? null,
       session?.todasUdos ?? false,
       session?.roles.join(",") ?? "",

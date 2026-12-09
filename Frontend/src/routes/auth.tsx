@@ -34,7 +34,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -42,7 +42,7 @@ function AuthPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const session = await signIn(email, password);
+      const session = await signIn(username, password);
       navigate({
         to: session.mustChangePassword ? "/change-password" : "/planilla",
       });
@@ -127,15 +127,18 @@ function AuthPage() {
 
           <form onSubmit={onSubmit} className="mt-7 space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="username">Nombre de usuario</Label>
               <Input
-                id="email"
-                type="email"
+                id="username"
+                type="text"
                 required
-                placeholder="nombre@salud.gob.ar"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                minLength={3}
+                maxLength={50}
+                pattern="[A-Za-z0-9._-]+"
+                placeholder="usuario"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">

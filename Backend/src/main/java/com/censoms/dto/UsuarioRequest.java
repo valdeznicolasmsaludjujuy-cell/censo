@@ -1,15 +1,17 @@
 package com.censoms.dto;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.Set;
 
 public class UsuarioRequest {
-    @NotBlank @Email
-    private String email;
+    @NotBlank
+    @Size(min = 3, max = 50)
+    @Pattern(regexp = "^[a-zA-Z0-9._-]+$")
+    private String username;
     @NotBlank
     private String apellidoNombre;
     @Size(min = 8, max = 128)
@@ -21,8 +23,8 @@ public class UsuarioRequest {
     @NotEmpty
     private Set<String> roles;
 
-    public String getEmail() { return email; }
-    public void setEmail(String email) { this.email = email; }
+    public String getUsername() { return username; }
+    public void setUsername(String username) { this.username = username; }
     public String getApellidoNombre() { return apellidoNombre; }
     public void setApellidoNombre(String apellidoNombre) { this.apellidoNombre = apellidoNombre; }
     public String getPassword() { return password; }

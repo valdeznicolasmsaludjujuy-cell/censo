@@ -1,5 +1,5 @@
 export interface Session {
-  email: string;
+  username: string;
   apellidoNombre?: string;
   roles: string[];
   permisos: string[];
@@ -18,9 +18,9 @@ export function getSession(): Session | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<Session>;
-    if (!parsed.email || !parsed.token) return null;
+    if (!parsed.username || !parsed.token) return null;
     return {
-      email: parsed.email,
+      username: parsed.username,
       apellidoNombre: parsed.apellidoNombre ?? "",
       roles: Array.isArray(parsed.roles) ? parsed.roles : [],
       permisos: Array.isArray(parsed.permisos) ? parsed.permisos : [],
@@ -60,7 +60,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
 
 interface AuthResponse {
   token: string | null;
-  email: string;
+  username: string;
   apellidoNombre?: string;
   mustChangePassword: boolean;
   roles: string[];
@@ -70,16 +70,16 @@ interface AuthResponse {
   todasUdos?: boolean;
 }
 
-export async function signIn(email: string, password: string): Promise<Session> {
+export async function signIn(username: string, password: string): Promise<Session> {
   const response = await fetch(`${API_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ username, password }),
   });
   const data = await parseResponse<AuthResponse>(response);
   if (!data.token) throw new Error("El servidor no devolvió un token");
   const session: Session = {
-    email: data.email,
+    username: data.username,
     apellidoNombre: data.apellidoNombre ?? "",
     roles: data.roles ?? [],
     permisos: data.permisos ?? [],
@@ -103,7 +103,7 @@ export async function refreshSession(): Promise<Session | null> {
   const data = await parseResponse<AuthResponse>(response);
   const session: Session = {
     ...current,
-    email: data.email,
+    username: data.username,
     apellidoNombre: data.apellidoNombre ?? "",
     roles: data.roles ?? [],
     permisos: data.permisos ?? [],

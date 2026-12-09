@@ -13,7 +13,7 @@ export const Route = createFileRoute("/change-password")({
     const session = getSession();
     if (!session) throw redirect({ to: "/auth" });
     if (!session.mustChangePassword) throw redirect({ to: "/planilla" });
-    return { email: session.email };
+    return { username: session.username };
   },
   head: () => ({
     meta: [{ title: "Cambiar contraseña — Gestión de Personal" }],
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/change-password")({
 });
 
 function ChangePasswordPage() {
-  const { email } = Route.useRouteContext();
+  const { username } = Route.useRouteContext();
   const navigate = useNavigate();
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
@@ -69,8 +69,9 @@ function ChangePasswordPage() {
             Creá tu contraseña personal
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            La contraseña temporal de <span className="font-semibold text-foreground">{email}</span>{" "}
-            debe reemplazarse antes de continuar.
+            La contraseña temporal de{" "}
+            <span className="font-semibold text-foreground">{username}</span> debe reemplazarse
+            antes de continuar.
           </p>
         </div>
 

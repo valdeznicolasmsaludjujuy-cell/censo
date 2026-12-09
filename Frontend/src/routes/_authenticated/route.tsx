@@ -76,7 +76,7 @@ function Layout() {
   }
 
   const initials =
-    (activeSession.apellidoNombre || activeSession.email)
+    (activeSession.apellidoNombre || activeSession.username)
       .split(/[\s@._-]+/)
       .filter(Boolean)
       .map((part) => part[0])
@@ -85,9 +85,10 @@ function Layout() {
       .toLocaleUpperCase("es-AR") || "??";
 
   const roleLabel = activeSession.roles.map((r) => roleLabels[r] ?? r).join(", ") || "Sin rol";
-  const udoLabel = activeSession.todasUdos || activeSession.roles.includes("ADMIN")
-    ? "Todas las UDO"
-    : activeSession.udoDescripcion || "Sin UDO";
+  const udoLabel =
+    activeSession.todasUdos || activeSession.roles.includes("ADMIN")
+      ? "Todas las UDO"
+      : activeSession.udoDescripcion || "Sin UDO";
 
   const linkCls =
     "group flex items-center gap-2 whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-sm font-semibold text-sidebar-foreground/65 transition-all duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground lg:w-full lg:gap-3";
@@ -224,7 +225,7 @@ function Layout() {
                   Sesión activa
                 </p>
                 <p className="truncate text-xs font-medium text-sidebar-foreground/80">
-                  {activeSession.email}
+                  {activeSession.username}
                 </p>
                 <p className="mt-0.5 text-[10px] font-medium text-sidebar-foreground/55">
                   {roleLabel}

@@ -43,7 +43,7 @@ export const Route = createFileRoute("/_authenticated/usuarios")({
 });
 
 const emptyForm: UsuarioRequest = {
-  email: "",
+  username: "",
   apellidoNombre: "",
   password: "",
   enabled: true,
@@ -92,7 +92,7 @@ function UsuariosPage() {
   function openEdit(u: Usuario) {
     setEditing(u);
     setForm({
-      email: u.email,
+      username: u.username,
       apellidoNombre: u.apellidoNombre || "",
       password: "",
       enabled: u.enabled,
@@ -153,7 +153,7 @@ function UsuariosPage() {
   }
 
   async function onDelete(u: Usuario) {
-    if (!confirm(`¿Eliminar usuario ${u.email}?`)) return;
+    if (!confirm(`¿Eliminar usuario ${u.username}?`)) return;
     try {
       await adminApi.usuarios.remove(u.idUsuario);
       toast.success("Usuario eliminado");
@@ -186,7 +186,7 @@ function UsuariosPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Nombre</TableHead>
-                <TableHead>Email</TableHead>
+                <TableHead>Nombre de usuario</TableHead>
                 <TableHead>Roles</TableHead>
                 <TableHead>UDO</TableHead>
                 <TableHead>Estado</TableHead>
@@ -210,7 +210,7 @@ function UsuariosPage() {
                 usuarios.map((u) => (
                   <TableRow key={u.idUsuario}>
                     <TableCell className="font-medium">{u.apellidoNombre || "-"}</TableCell>
-                    <TableCell>{u.email}</TableCell>
+                    <TableCell>{u.username}</TableCell>
                     <TableCell>{u.roles.join(", ")}</TableCell>
                     <TableCell>
                       {u.todasUdos || u.roles.includes("ADMIN")
@@ -268,14 +268,21 @@ function UsuariosPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="u-email">Email</Label>
+                <Label htmlFor="u-username">Nombre de usuario</Label>
                 <Input
-                  id="u-email"
-                  type="email"
+                  id="u-username"
+                  type="text"
                   required
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  minLength={3}
+                  maxLength={50}
+                  autoComplete="username"
+                  pattern="[A-Za-z0-9._-]+"
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value })}
                 />
+                <p className="text-xs text-muted-foreground">
+                  Usá entre 3 y 50 letras, números, puntos, guiones o guiones bajos.
+                </p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="u-pass">
