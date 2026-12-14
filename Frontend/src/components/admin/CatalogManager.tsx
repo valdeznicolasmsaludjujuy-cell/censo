@@ -110,8 +110,8 @@ function IconAction({
       title={label}
       onClick={onClick}
       className={cn(
-        "h-8 w-8 rounded-lg border border-transparent text-slate-400 transition hover:border-white/10 hover:bg-white/5 hover:text-slate-100",
-        danger && "hover:border-rose-400/25 hover:bg-rose-500/10 hover:text-rose-300",
+        "h-8 w-8 rounded-lg border border-transparent text-muted-foreground transition hover:border-border hover:bg-accent hover:text-accent-foreground",
+        danger && "hover:border-destructive/25 hover:bg-destructive/10 hover:text-destructive",
       )}
     >
       {children}
@@ -121,7 +121,7 @@ function IconAction({
 
 function ListViewMessage({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-10 text-center text-sm text-slate-400">
+    <div className="rounded-xl border border-border bg-muted/40 px-4 py-10 text-center text-sm text-muted-foreground">
       {children}
     </div>
   );
@@ -138,7 +138,7 @@ function FieldControl({
 }) {
   if (field.kind === "boolean") {
     return (
-      <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-sm text-slate-200">
+      <label className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-3 py-3 text-sm text-foreground">
         <Checkbox
           checked={value === true}
           onCheckedChange={(checked) => onChange(field.name, checked === true)}
@@ -156,7 +156,7 @@ function FieldControl({
           {field.required && <span className="ml-1 text-rose-300">*</span>}
         </Label>
         <Select value={asString(value)} onValueChange={(next) => onChange(field.name, next)}>
-          <SelectTrigger id={field.name} className="border-white/10 bg-white/5 text-slate-100">
+          <SelectTrigger id={field.name} className="border-input bg-background text-foreground">
             <SelectValue placeholder="Seleccionar" />
           </SelectTrigger>
           <SelectContent>
@@ -183,7 +183,7 @@ function FieldControl({
         placeholder={field.placeholder}
         value={asString(value)}
         onChange={(event) => onChange(field.name, event.target.value)}
-        className="border-white/10 bg-white/5 text-slate-100 placeholder:text-slate-500"
+        className="border-input bg-background text-foreground placeholder:text-muted-foreground"
       />
     </div>
   );
@@ -327,20 +327,20 @@ export function CatalogManager({
   };
 
   return (
-    <section className="glass-panel rounded-2xl border border-white/10 bg-[#0d1425]/90 p-5 sm:p-6">
+    <section className="glass-panel rounded-2xl border border-border bg-card/90 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-semibold tracking-tight text-slate-50">{config.label}</h2>
-            <Badge className="border border-white/10 bg-white/5 text-slate-300">
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">{config.label}</h2>
+            <Badge className="border border-border bg-secondary text-secondary-foreground">
               {items.length} {items.length === 1 ? "registro" : "registros"}
             </Badge>
           </div>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-muted-foreground">
             Se visualizan {items.length}{" "}
             {items.length === 1 ? "registro disponible" : "registros disponibles"}.
           </p>
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-2 text-xs text-muted-foreground">
             Los datos existentes se conservan al desactivar un elemento.
           </p>
         </div>
@@ -350,7 +350,7 @@ export function CatalogManager({
             variant="outline"
             size="sm"
             onClick={load}
-            className="border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white"
+            className="border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
           >
             <ArrowsClockwise className="h-4 w-4" /> Actualizar
           </Button>
@@ -368,7 +368,7 @@ export function CatalogManager({
       <div className="mt-6 grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_150px]">
         <div className="relative">
           <MagnifyingGlass
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -379,7 +379,7 @@ export function CatalogManager({
             }}
             placeholder="Filtrar por cualquier campo..."
             aria-label={`Filtrar ${config.label} por cualquier campo`}
-            className="border-white/10 bg-white/5 pl-9 text-slate-100 placeholder:text-slate-500"
+            className="border-input bg-background pl-9 text-foreground placeholder:text-muted-foreground"
           />
         </div>
         <Select
@@ -389,7 +389,7 @@ export function CatalogManager({
             setPage(1);
           }}
         >
-          <SelectTrigger className="border-white/10 bg-white/5 text-slate-100">
+          <SelectTrigger className="border-input bg-background text-foreground">
             <SelectValue aria-label="Filtrar por estado" />
           </SelectTrigger>
           <SelectContent>
@@ -405,7 +405,7 @@ export function CatalogManager({
             setPage(1);
           }}
         >
-          <SelectTrigger className="border-white/10 bg-white/5 text-slate-100">
+          <SelectTrigger className="border-input bg-background text-foreground">
             <SelectValue aria-label="Registros por página" />
           </SelectTrigger>
           <SelectContent>
@@ -416,7 +416,7 @@ export function CatalogManager({
         </Select>
       </div>
 
-      <p className="mt-3 text-xs text-slate-500" aria-live="polite">
+      <p className="mt-3 text-xs text-muted-foreground" aria-live="polite">
         {filteredItems.length === items.length
           ? `${items.length} registros`
           : `${filteredItems.length} de ${items.length} registros coinciden con el filtro`}
@@ -434,7 +434,7 @@ export function CatalogManager({
                 variant="outline"
                 size="sm"
                 onClick={load}
-                className="border-white/10 bg-white/5 text-slate-200"
+                className="border-border bg-background text-foreground"
               >
                 Reintentar
               </Button>
@@ -450,28 +450,28 @@ export function CatalogManager({
           visibleItems.map((item) => (
             <div
               key={item.id}
-              className="flex flex-col gap-4 rounded-xl border border-white/[0.07] bg-white/[0.025] p-4 transition hover:border-indigo-400/25 hover:bg-white/[0.04] sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-primary/25 hover:bg-accent/40 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate text-sm font-semibold text-slate-100">{item.nombre}</p>
+                  <p className="truncate text-sm font-semibold text-foreground">{item.nombre}</p>
                   <Badge
                     className={cn(
                       "border px-2 py-0.5 text-[10px]",
                       item.estado
-                        ? "border-emerald-400/25 bg-emerald-500/15 text-emerald-300"
-                        : "border-white/10 bg-white/5 text-slate-400",
+                        ? "border-success/25 bg-success/10 text-success"
+                        : "border-border bg-muted text-muted-foreground",
                     )}
                   >
                     {item.estado ? "Activo" : "Inactivo"}
                   </Badge>
                 </div>
-                <p className="mt-1 truncate text-xs text-slate-400">
+                <p className="mt-1 truncate text-xs text-muted-foreground">
                   {item.codigo !== "-" && (
-                    <span className="font-mono text-slate-300">{item.codigo}</span>
+                    <span className="font-mono text-foreground">{item.codigo}</span>
                   )}
                   {item.codigo !== "-" && item.descripcion !== "-" && (
-                    <span className="mx-2 text-slate-600">•</span>
+                    <span className="mx-2 text-muted-foreground">•</span>
                   )}
                   {item.descripcion !== "-" && <span>{item.descripcion}</span>}
                 </p>
@@ -485,7 +485,7 @@ export function CatalogManager({
                   onClick={() => toggleState(item)}
                 >
                   {item.estado ? (
-                    <ToggleRight className="h-4 w-4 text-emerald-300" />
+                    <ToggleRight className="h-4 w-4 text-success" />
                   ) : (
                     <ToggleLeft className="h-4 w-4" />
                   )}
@@ -500,8 +500,8 @@ export function CatalogManager({
       </div>
 
       {!loading && !error && filteredItems.length > 0 && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
-          <p className="text-xs text-slate-400" aria-live="polite">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <p className="text-xs text-muted-foreground" aria-live="polite">
             Mostrando {firstItem}–{lastItem} de {filteredItems.length}
           </p>
           <div className="flex items-center gap-2">
@@ -511,11 +511,11 @@ export function CatalogManager({
               size="sm"
               disabled={currentPage <= 1}
               onClick={() => setPage(currentPage - 1)}
-              className="border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 disabled:opacity-40"
+              className="border-border bg-background text-foreground hover:bg-accent disabled:opacity-40"
             >
               Anterior
             </Button>
-            <span className="min-w-20 text-center text-xs text-slate-300">
+            <span className="min-w-20 text-center text-xs text-muted-foreground">
               Página {currentPage} de {pageCount}
             </span>
             <Button
@@ -524,7 +524,7 @@ export function CatalogManager({
               size="sm"
               disabled={currentPage >= pageCount}
               onClick={() => setPage(currentPage + 1)}
-              className="border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 disabled:opacity-40"
+              className="border-border bg-background text-foreground hover:bg-accent disabled:opacity-40"
             >
               Siguiente
             </Button>
@@ -533,7 +533,7 @@ export function CatalogManager({
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="border-white/10 text-slate-100">
+        <DialogContent className="border-border text-card-foreground">
           <DialogHeader>
             <DialogTitle>
               {editing ? `Editar ${config.singular}` : `Agregar ${config.singular}`}
@@ -553,7 +553,7 @@ export function CatalogManager({
                 type="button"
                 variant="outline"
                 onClick={() => setOpen(false)}
-                className="border-white/10 bg-transparent text-slate-300 hover:bg-white/5"
+                className="border-border bg-transparent text-foreground hover:bg-accent"
               >
                 Cancelar
               </Button>
@@ -585,12 +585,12 @@ export function CatalogWorkspace({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-      <aside className="glass-panel h-fit self-start rounded-2xl border border-white/10 bg-[#0d1425]/90 p-4 lg:sticky lg:top-4">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-indigo-300">
+      <aside className="glass-panel h-fit self-start rounded-2xl border border-border bg-card/90 p-4 lg:sticky lg:top-4">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">
           Catálogos
         </p>
-        <h2 className="mt-1.5 text-base font-semibold text-slate-100">Datos a gestionar</h2>
-        <p className="mt-1 text-xs text-slate-400">Seleccioná un grupo de datos</p>
+        <h2 className="mt-1.5 text-base font-semibold text-foreground">Datos a gestionar</h2>
+        <p className="mt-1 text-xs text-muted-foreground">Seleccioná un grupo de datos</p>
         <nav className="mt-5 space-y-1">
           {configs.map((config) => {
             const active = config.key === selected?.key;
@@ -602,12 +602,12 @@ export function CatalogWorkspace({
                 className={cn(
                   "flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition",
                   active
-                    ? "border-indigo-400/30 bg-indigo-500/15 text-indigo-100"
-                    : "border-transparent text-slate-400 hover:border-white/10 hover:bg-white/5 hover:text-slate-100",
+                    ? "border-primary/25 bg-primary/10 text-primary"
+                    : "border-transparent text-muted-foreground hover:border-border hover:bg-accent hover:text-accent-foreground",
                 )}
               >
                 <span>{config.label}</span>
-                {active && <span className="h-1.5 w-1.5 rounded-full bg-indigo-300" />}
+                {active && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
               </button>
             );
           })}

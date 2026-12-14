@@ -46,33 +46,33 @@ function AdminPage() {
   }, [refreshReferences]);
 
   return (
-    <div className="dark min-h-screen bg-[#080d19] text-slate-100">
+    <div className="min-h-screen bg-background text-foreground">
       <div className="px-4 py-8 sm:px-6 lg:px-10">
         <div className="mx-auto max-w-7xl">
           <header className="mb-6">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-300">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
               Datos maestros
             </p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white">
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">
               Estructura organizativa
             </h1>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-muted-foreground">
               Administración de catálogos institucionales y jerarquía organizativa. Funciones y
               Títulos están disponibles en Otros catálogos.
             </p>
           </header>
 
           <Tabs defaultValue="estructura">
-            <TabsList className="h-12 w-full justify-start rounded-2xl border-white/10 bg-[#0b1220]/80 p-1.5 sm:w-auto">
+            <TabsList className="h-12 w-full justify-start rounded-2xl border border-border bg-muted p-1.5 sm:w-auto">
               <TabsTrigger
                 value="estructura"
-                className="rounded-xl px-5 data-[state=active]:border data-[state=active]:border-indigo-400/25 data-[state=active]:bg-indigo-500/20 data-[state=active]:text-indigo-100 data-[state=active]:shadow-none"
+                className="rounded-xl px-5 data-[state=active]:border data-[state=active]:border-primary/25 data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm"
               >
                 Estructura organizativa
               </TabsTrigger>
               <TabsTrigger
                 value="catalogos"
-                className="rounded-xl px-5 data-[state=active]:border data-[state=active]:border-indigo-400/25 data-[state=active]:bg-indigo-500/20 data-[state=active]:text-indigo-100 data-[state=active]:shadow-none"
+                className="rounded-xl px-5 data-[state=active]:border data-[state=active]:border-primary/25 data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm"
               >
                 Otros catálogos
               </TabsTrigger>

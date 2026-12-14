@@ -145,9 +145,9 @@ const fieldNames: FieldName[] = Object.keys(empty).filter(
   (field) => field !== "afectado",
 ) as FieldName[];
 const inputClass =
-  "border-[#30394B] bg-[#111827] text-slate-100 placeholder:text-slate-500 disabled:bg-[#0D1422] disabled:text-slate-500";
+  "border-input bg-background text-foreground placeholder:text-muted-foreground disabled:bg-muted disabled:text-muted-foreground";
 const selectClass =
-  "border-[#30394B] bg-[#111827] text-slate-100 disabled:bg-[#0D1422] disabled:text-slate-500";
+  "border-input bg-background text-foreground disabled:bg-muted disabled:text-muted-foreground";
 
 function optionList<T extends object>(
   rows: T[],
@@ -809,7 +809,7 @@ function PlanillaPage() {
     const error = errors[field];
     return (
       <div className="space-y-1.5">
-        <Label htmlFor={`p-${field}`} className="text-xs font-medium text-slate-300">
+        <Label htmlFor={`p-${field}`} className="text-xs font-medium text-foreground">
           {label}
         </Label>
         <Select
@@ -851,7 +851,7 @@ function PlanillaPage() {
     const error = errors[field];
     return (
       <div className="space-y-1.5">
-        <Label htmlFor={`p-${field}`} className="text-xs font-medium text-slate-300">
+        <Label htmlFor={`p-${field}`} className="text-xs font-medium text-foreground">
           {label}
         </Label>
         <Input
@@ -1019,7 +1019,7 @@ function PlanillaPage() {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto border-[#30394B] bg-[#0D1422] text-slate-100 sm:max-w-4xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-card text-card-foreground sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle className="text-xl">
               {editing ? "Editar persona" : "Nueva persona"}
@@ -1027,7 +1027,7 @@ function PlanillaPage() {
           </DialogHeader>
           <form onSubmit={submit} noValidate className="space-y-5">
             <section className="grid gap-4 sm:grid-cols-2">
-              <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400 sm:col-span-2">
+              <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground sm:col-span-2">
                 Datos personales
               </h2>
               {renderInput("Apellido y nombre *", "apellidoNombre", {
@@ -1063,21 +1063,21 @@ function PlanillaPage() {
               })}
             </section>
 
-            <section className="grid gap-4 border-t border-[#30394B] pt-5 sm:grid-cols-2">
-              <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400 sm:col-span-2">
+            <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+              <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground sm:col-span-2">
                 Datos del legajo
               </h2>
-              <div className="flex items-start gap-3 rounded-lg border border-[#30394B] bg-[#111827] p-3 sm:col-span-2">
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3 sm:col-span-2">
                 <Checkbox
                   id="p-afectado"
                   checked={form.afectado}
                   onCheckedChange={(checked) => void toggleAfectado(checked === true)}
                 />
                 <div className="space-y-1">
-                  <Label htmlFor="p-afectado" className="text-sm font-medium text-slate-200">
+                  <Label htmlFor="p-afectado" className="text-sm font-medium text-foreground">
                     Afectado
                   </Label>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-muted-foreground">
                     Marcá esta opción antes de seleccionar una UDO destino para solicitar un
                     traslado sujeto a verificación.
                   </p>
@@ -1177,7 +1177,7 @@ function PlanillaPage() {
               )}
               {renderSelect("Función", "idFuncion", options.idFuncion, "Seleccionar")}
               {renderSelect("Dependencia", "idDependencia", options.idDependencia, "Seleccionar")}
-              <div className="flex items-start gap-3 rounded-lg border border-[#30394B] bg-[#111827] p-3 sm:col-span-2">
+              <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3 sm:col-span-2">
                 <Checkbox
                   id="p-controlado"
                   checked={form.controlado}
@@ -1186,19 +1186,19 @@ function PlanillaPage() {
                   }
                 />
                 <div className="space-y-1">
-                  <Label htmlFor="p-controlado" className="text-sm font-medium text-slate-200">
+                  <Label htmlFor="p-controlado" className="text-sm font-medium text-foreground">
                     Controlado
                   </Label>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-muted-foreground">
                     Al guardar, el registro pasará al panel de Datos controlados.
                   </p>
                 </div>
               </div>
             </section>
 
-            <section className="grid gap-4 border-t border-[#30394B] pt-5 sm:grid-cols-2">
+            <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
               <div className="flex items-center justify-between gap-3 sm:col-span-2">
-                <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">
+                <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
                   Novedades
                 </h2>
                 <Button
@@ -1234,10 +1234,10 @@ function PlanillaPage() {
                 return (
                   <div
                     key={novedad.key}
-                    className="grid gap-4 rounded-lg border border-[#30394B] bg-[#0D1422]/50 p-4 sm:col-span-2 sm:grid-cols-2"
+                    className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:col-span-2 sm:grid-cols-2"
                   >
                     <div className="flex items-center justify-between sm:col-span-2">
-                      <p className="text-sm font-semibold text-slate-200">Novedad {index + 1}</p>
+                      <p className="text-sm font-semibold text-foreground">Novedad {index + 1}</p>
                       <Button
                         type="button"
                         variant="ghost"
@@ -1249,7 +1249,7 @@ function PlanillaPage() {
                       </Button>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor={typeId} className="text-xs font-medium text-slate-300">
+                      <Label htmlFor={typeId} className="text-xs font-medium text-foreground">
                         Tipo de novedad *
                       </Label>
                       <Select
@@ -1289,7 +1289,7 @@ function PlanillaPage() {
                       )}
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor={desdeId} className="text-xs font-medium text-slate-300">
+                      <Label htmlFor={desdeId} className="text-xs font-medium text-foreground">
                         Fecha desde *
                       </Label>
                       <Input
@@ -1311,7 +1311,7 @@ function PlanillaPage() {
                       )}
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor={hastaId} className="text-xs font-medium text-slate-300">
+                      <Label htmlFor={hastaId} className="text-xs font-medium text-foreground">
                         Fecha hasta *
                       </Label>
                       <Input
@@ -1333,7 +1333,7 @@ function PlanillaPage() {
                         </p>
                       )}
                     </div>
-                    <p className="self-end pb-2 text-sm text-slate-300">
+                    <p className="self-end pb-2 text-sm text-foreground">
                       Días calendario:{" "}
                       <span className="font-semibold text-sky-300">
                         {days ?? "Completá las fechas"}
@@ -1342,7 +1342,7 @@ function PlanillaPage() {
                     <div className="space-y-1.5 sm:col-span-2">
                       <Label
                         htmlFor={`p-novedad-${novedad.key}-observaciones`}
-                        className="text-xs font-medium text-slate-300"
+                        className="text-xs font-medium text-foreground"
                       >
                         Observaciones
                       </Label>
@@ -1361,11 +1361,11 @@ function PlanillaPage() {
               })}
             </section>
 
-            <DialogFooter className="border-t border-[#30394B] pt-4">
+            <DialogFooter className="border-t border-border pt-4">
               <Button
                 type="button"
                 variant="outline"
-                className="border-[#30394B] bg-[#111827] text-slate-200 hover:bg-[#1b2535]"
+                className="border-border bg-background text-foreground hover:bg-accent"
                 onClick={() => setOpen(false)}
               >
                 Cancelar
@@ -1373,7 +1373,7 @@ function PlanillaPage() {
               <Button
                 type="submit"
                 disabled={saving || loadingNovedades || (Boolean(editing) && !novedadesReady)}
-                className="bg-sky-400 text-slate-950 hover:bg-sky-300"
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {saving ? "Guardando..." : "Guardar persona"}
               </Button>
