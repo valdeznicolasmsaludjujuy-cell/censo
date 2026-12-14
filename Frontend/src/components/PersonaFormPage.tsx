@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent } from "react";
-import { DownloadSimple, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import {
+  ArrowsClockwise,
+  DownloadSimple,
+  MagnifyingGlass,
+  PencilSimple,
+  Plus,
+  Trash,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { getSession, hasPermiso, isAdmin } from "@/lib/auth";
 import { compareSpanish, sortSelectOptions } from "@/lib/catalogs";
@@ -886,6 +893,15 @@ function PlanillaPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void load()}
+              disabled={loading}
+            >
+              <ArrowsClockwise className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+              {loading ? "Actualizando..." : "Actualizar"}
+            </Button>
             <Button
               type="button"
               variant="outline"
