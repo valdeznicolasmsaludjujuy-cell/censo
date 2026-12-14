@@ -141,6 +141,8 @@ export function ControlledDataPage() {
         persona.apellidoNombre,
         persona.dni,
         udo,
+        legajo.udoAnterior?.codigo,
+        legajo.udoAnterior?.descripcion,
         legajo.secretaria?.nombre,
         legajo.direccion?.nombre,
         legajo.unidad?.nombre,
@@ -267,7 +269,17 @@ export function ControlledDataPage() {
                   const { legajo, persona } = row;
                   return (
                     <TableRow key={legajo.idLegajo}>
-                      <TableCell className="max-w-[220px] truncate">{udoLabel(legajo)}</TableCell>
+                      <TableCell className="max-w-[220px]">
+                        <p className="truncate">{udoLabel(legajo)}</p>
+                        {legajo.udoAnterior && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            Procedencia:{" "}
+                            {[legajo.udoAnterior.codigo, legajo.udoAnterior.descripcion]
+                              .filter(Boolean)
+                              .join(" - ")}
+                          </p>
+                        )}
+                      </TableCell>
                       <TableCell className="font-medium">{persona.apellidoNombre}</TableCell>
                       <TableCell>{persona.dni || "-"}</TableCell>
                       <TableCell>{legajo.secretaria?.nombre || "-"}</TableCell>
@@ -335,6 +347,17 @@ export function ControlledDataPage() {
                     {[
                       ["ID de legajo", displayValue(selectedRow.legajo.idLegajo)],
                       ["UDO presupuestaria", udoLabel(selectedRow.legajo)],
+                      [
+                        "UDO anterior (procedencia)",
+                        selectedRow.legajo.udoAnterior
+                          ? [
+                              selectedRow.legajo.udoAnterior.codigo,
+                              selectedRow.legajo.udoAnterior.descripcion,
+                            ]
+                              .filter(Boolean)
+                              .join(" - ")
+                          : "-",
+                      ],
                       ["Secretaría", displayValue(selectedRow.legajo.secretaria?.nombre)],
                       ["Dirección", displayValue(selectedRow.legajo.direccion?.nombre)],
                       ["Unidad organizativa", displayValue(selectedRow.legajo.unidad?.nombre)],

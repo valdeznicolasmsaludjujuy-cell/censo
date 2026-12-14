@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -91,6 +92,9 @@ public class Legajo {
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "id_udo")
     private UdoPresupuestaria udo;
+
+    @Transient
+    private UdoPresupuestaria udoAnterior;
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "id_secretaria")
@@ -253,6 +257,14 @@ public class Legajo {
 
     public void setUdo(UdoPresupuestaria udo) {
         this.udo = udo;
+    }
+
+    public UdoPresupuestaria getUdoAnterior() {
+        return udoAnterior;
+    }
+
+    public void setUdoAnterior(UdoPresupuestaria udoAnterior) {
+        this.udoAnterior = udoAnterior;
     }
 
     public Secretaria getSecretaria() {

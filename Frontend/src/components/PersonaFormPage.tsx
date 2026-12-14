@@ -290,6 +290,10 @@ function PlanillaPage() {
   const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [transferRequest, setTransferRequest] = useState(false);
+  const [newPersonTransfer, setNewPersonTransfer] = useState(false);
+  const [transferDestinationId, setTransferDestinationId] = useState("");
+  const [transferUdoOptions, setTransferUdoOptions] = useState<Option[]>([]);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<Persona | null>(null);
   const [form, setForm] = useState<FormState>(empty);
@@ -384,6 +388,11 @@ function PlanillaPage() {
     }
     return records;
   }, [legajos]);
+  const editingLegajo = editing ? legajoByPersonId.get(editing.idPersona) : undefined;
+  const sourceUdoLabel =
+    options.idUdo.find((option) => option.value === String(session?.idUdo ?? ""))?.label ??
+    session?.udoDescripcion ??
+    (session?.idUdo ? `UDO ${session.idUdo}` : "-");
 
   const categoriasDisponibles = useMemo(
     () =>
@@ -475,9 +484,13 @@ function PlanillaPage() {
   function openCreate() {
     cascadeRequest.current += 1;
     noveltyRequest.current += 1;
+    setTransferRequest(false);
+    setNewPersonTransfer(false);
+    setTransferDestinationId("");
+    setTransferUdoOptions([]);
     setLoadingLevels({ secretarias: false, direcciones: false, unidades: false, sectores: false });
     setEditing(null);
-    setForm(empty);
+    setForm({ ...empty, idUdo: session?.idUdo ? String(session.idUdo) : "" });
     setNovedades([]);
     setLoadingNovedades(false);
     setNovedadesReady(true);
@@ -491,12 +504,17 @@ function PlanillaPage() {
     }));
     setErrors({});
     setOpen(true);
+    if (session?.idUdo) void changeUdo(String(session.idUdo));
   }
 
   async function openEdit(person: Persona) {
     cascadeRequest.current += 1;
     const requestId = cascadeRequest.current;
     const noveltyRequestId = ++noveltyRequest.current;
+    setTransferRequest(false);
+    setNewPersonTransfer(false);
+    setTransferDestinationId("");
+    setTransferUdoOptions([]);
     const knownLegajo = legajoByPersonId.get(person.idPersona);
     setLoadingLevels({ secretarias: false, direcciones: false, unidades: false, sectores: false });
     setEditing(person);
@@ -543,7 +561,7 @@ function PlanillaPage() {
         legajo.direccion ? unidadesApi.list(legajo.direccion.idDireccion) : Promise.resolve([]),
         legajo.unidad ? sectoresApi.list(legajo.unidad.idUnidad) : Promise.resolve([]),
       ]);
-      const udoChoices = udoRows
+      const udoOptions = udoRows
         ? optionList(udoRows, "idUdo", "descripcion", (udo) => `${udo.codigo} - ${udo.descripcion}`)
         : options.idUdo;
       const secretariaOptions = optionList(secretarias, "idSecretaria", "nombre");
@@ -551,9 +569,19 @@ function PlanillaPage() {
       const unidadOptions = optionList(unidades, "idUnidad", "nombre");
       const sectorOptions = optionList(sectores, "idSector", "nombre");
       if (requestId === cascadeRequest.current) {
+        if (udoRows) {
+          setTransferUdoOptions(
+            optionList(
+              udoRows,
+              "idUdo",
+              "descripcion",
+              (udo) => `${udo.codigo} - ${udo.descripcion}`,
+            ),
+          );
+        }
         setOptions((current) => ({
           ...current,
-          idUdo: udoChoices,
+          idUdo: udoOptions,
           idSecretaria: secretariaOptions,
           idDireccion: direccionOptions,
           idUnidad: unidadOptions,
@@ -678,6 +706,69 @@ function PlanillaPage() {
 
   async function toggleAfectado(checked: boolean) {
     const legajoActual = editing ? legajoByPersonId.get(editing.idPersona) : undefined;
+    if (checked && editing && legajoActual && !form.afectado) {
+      setTransferRequest(true);
+      setForm((current) => ({ ...current, afectado: true, idUdo: "" }));
+      setOptions((current) => ({
+        ...current,
+        idSecretaria: [],
+        idDireccion: [],
+        idUnidad: [],
+        idSector: [],
+      }));
+      try {
+        const destinations = await udosApi.listTransferDestinations();
+        setTransferUdoOptions(
+          optionList(
+            destinations,
+            "idUdo",
+            "descripcion",
+            (udo) => `${udo.codigo} - ${udo.descripcion}`,
+          ),
+        );
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "No se pudieron cargar las UDO destino",
+        );
+      }
+      return;
+    }
+
+    if (checked && !editing) {
+      if (!session?.idUdo) {
+        toast.error("Tu usuario no tiene una UDO asignada para iniciar un traslado");
+        return;
+      }
+      setNewPersonTransfer(true);
+      setTransferDestinationId("");
+      setForm((current) => ({
+        ...current,
+        idUdo: String(session.idUdo),
+        afectado: true,
+      }));
+      try {
+        const destinations = await udosApi.listTransferDestinations();
+        setTransferUdoOptions(
+          optionList(
+            destinations,
+            "idUdo",
+            "descripcion",
+            (udo) => `${udo.codigo} - ${udo.descripcion}`,
+          ),
+        );
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "No se pudieron cargar las UDO destino",
+        );
+      }
+      return;
+    }
+
+    if (!checked) {
+      setTransferRequest(false);
+      setNewPersonTransfer(false);
+      setTransferDestinationId("");
+    }
     if (!checked && legajoActual && form.idUdo !== String(legajoActual.udo?.idUdo ?? "")) {
       await changeUdo(legajoActual.udo ? String(legajoActual.udo.idUdo) : "");
     }
@@ -689,15 +780,14 @@ function PlanillaPage() {
 
     try {
       const destinations = await udosApi.listTransferDestinations();
-      setOptions((current) => ({
-        ...current,
-        idUdo: optionList(
+      setTransferUdoOptions(
+        optionList(
           destinations,
           "idUdo",
           "descripcion",
           (udo) => `${udo.codigo} - ${udo.descripcion}`,
         ),
-      }));
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudieron cargar las UDO destino");
     }
@@ -705,14 +795,26 @@ function PlanillaPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (editing && !novedadesReady) {
+    if (newPersonTransfer && form.idUdo !== String(session?.idUdo ?? "")) {
+      toast.error("La UDO de origen debe coincidir con la UDO asignada a tu usuario");
+      return;
+    }
+    if (newPersonTransfer && (!transferDestinationId || transferDestinationId === form.idUdo)) {
+      toast.error("Seleccioná una UDO destino diferente a la UDO de origen");
+      return;
+    }
+    if (transferRequest && (!form.idUdo || Number(form.idUdo) === editingLegajo?.udo?.idUdo)) {
+      toast.error("Seleccioná una UDO destino diferente a la actual");
+      return;
+    }
+    if (editing && !novedadesReady && !transferRequest) {
       toast.error(
         "No se pudieron cargar las novedades; volvé a abrir el registro antes de guardar",
       );
       return;
     }
     const validationErrors = validate(form);
-    const noveltyValidationErrors = validateNovedades(novedades);
+    const noveltyValidationErrors = transferRequest ? {} : validateNovedades(novedades);
     if (
       form.dni &&
       items.some((person) => person.dni === form.dni && person.idPersona !== editing?.idPersona)
@@ -732,17 +834,17 @@ function PlanillaPage() {
     setSaving(true);
     try {
       if (editing) {
-        const legajoActual = legajoByPersonId.get(editing.idPersona);
         if (
           form.afectado &&
           form.idUdo &&
-          legajoActual &&
-          Number(form.idUdo) !== legajoActual.udo?.idUdo
+          editingLegajo &&
+          Number(form.idUdo) !== editingLegajo.udo?.idUdo
         ) {
           await trasladosUdoApi.request(editing.idPersona, Number(form.idUdo));
           toast.success(
             "Traslado solicitado. Los campos y novedades podrán editarse cuando la UDO destino lo acepte.",
           );
+          setTransferRequest(false);
           setOpen(false);
           await load();
           return;
@@ -750,9 +852,36 @@ function PlanillaPage() {
         await personasApi.update(editing.idPersona, toRequest(form, novedades));
         toast.success("Persona actualizada");
       } else {
-        await personasApi.create(toRequest(form, novedades));
-        toast.success("Persona creada");
+        const request = toRequest(form, novedades);
+        if (newPersonTransfer && request.legajo) {
+          request.legajo = { ...request.legajo, afectado: false, controlado: false };
+        }
+        const created = await personasApi.create(request);
+        if (newPersonTransfer) {
+          try {
+            await trasladosUdoApi.request(created.idPersona, Number(transferDestinationId));
+          } catch (transferError) {
+            const reason =
+              transferError instanceof Error
+                ? transferError.message
+                : "Error inesperado al solicitar el traslado";
+            setOpen(false);
+            await load();
+            toast.error(
+              `La persona (ID ${created.idPersona}) se creó en la UDO de origen, pero no se pudo registrar el traslado: ${reason}. No vuelvas a cargarla.`,
+            );
+            return;
+          }
+          toast.success(
+            "Persona creada en tu UDO. La solicitud de traslado quedó pendiente de aprobación.",
+          );
+        } else {
+          toast.success("Persona creada");
+        }
       }
+      setTransferRequest(false);
+      setNewPersonTransfer(false);
+      setTransferDestinationId("");
       setOpen(false);
       await load();
     } catch (error) {
@@ -854,6 +983,35 @@ function PlanillaPage() {
     );
   }
 
+  function renderTransferDestinationSelect() {
+    return (
+      <div className="space-y-1.5">
+        <Label htmlFor="p-udo-destino" className="text-xs font-medium text-foreground">
+          Nueva UDO destino
+        </Label>
+        <Select
+          value={transferDestinationId || "__none"}
+          onValueChange={(value) => setTransferDestinationId(value === "__none" ? "" : value)}
+          disabled={catalogsLoading}
+        >
+          <SelectTrigger id="p-udo-destino" className={selectClass}>
+            <SelectValue placeholder="Seleccionar destino" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none">Seleccionar destino</SelectItem>
+            {sortSelectOptions(transferUdoOptions)
+              .filter((option) => option.value !== String(session?.idUdo ?? ""))
+              .map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label || option.value}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  }
+
   function renderInput(label: string, field: FieldName, props: ComponentProps<typeof Input> = {}) {
     const error = errors[field];
     return (
@@ -893,12 +1051,7 @@ function PlanillaPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void load()}
-              disabled={loading}
-            >
+            <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>
               <ArrowsClockwise className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
               {loading ? "Actualizando..." : "Actualizar"}
             </Button>
@@ -986,9 +1139,23 @@ function PlanillaPage() {
                   return (
                     <TableRow key={person.idPersona}>
                       <TableCell className="max-w-[220px] truncate">
-                        {legajo?.udo
-                          ? [legajo.udo.codigo, legajo.udo.descripcion].filter(Boolean).join(" - ")
-                          : "-"}
+                        <div>
+                          <p>
+                            {legajo?.udo
+                              ? [legajo.udo.codigo, legajo.udo.descripcion]
+                                  .filter(Boolean)
+                                  .join(" - ")
+                              : "-"}
+                          </p>
+                          {legajo?.udoAnterior && (
+                            <p className="truncate text-xs text-muted-foreground">
+                              Procedencia:{" "}
+                              {[legajo.udoAnterior.codigo, legajo.udoAnterior.descripcion]
+                                .filter(Boolean)
+                                .join(" - ")}
+                            </p>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="font-medium">{person.apellidoNombre}</TableCell>
                       <TableCell>{person.dni || "-"}</TableCell>
@@ -1042,42 +1209,45 @@ function PlanillaPage() {
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={submit} noValidate className="space-y-5">
-            <section className="grid gap-4 sm:grid-cols-2">
-              <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground sm:col-span-2">
-                Datos personales
-              </h2>
-              {renderInput("Apellido y nombre *", "apellidoNombre", {
-                maxLength: 255,
-                required: true,
-                className: `${inputClass} sm:col-span-2`,
-              })}
-              {renderInput("DNI *", "dni", {
-                required: true,
-                inputMode: "numeric",
-                maxLength: 8,
-                onChange: (event) => set("dni", event.target.value.replace(/\D/g, "").slice(0, 8)),
-              })}
-              {renderInput("CUIL", "cuil", {
-                inputMode: "numeric",
-                maxLength: 11,
-                placeholder: "11 dígitos",
-                onChange: (event) =>
-                  set("cuil", event.target.value.replace(/\D/g, "").slice(0, 11)),
-              })}
-              {renderSelect(
-                "Sexo",
-                "sexo",
-                [
-                  { value: "M", label: "Masculino" },
-                  { value: "F", label: "Femenino" },
-                ],
-                "Seleccionar",
-              )}
-              {renderInput("Fecha de nacimiento", "fechaNacimiento", {
-                type: "date",
-                max: new Date().toISOString().slice(0, 10),
-              })}
-            </section>
+            {!transferRequest && (
+              <section className="grid gap-4 sm:grid-cols-2">
+                <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground sm:col-span-2">
+                  Datos personales
+                </h2>
+                {renderInput("Apellido y nombre *", "apellidoNombre", {
+                  maxLength: 255,
+                  required: true,
+                  className: `${inputClass} sm:col-span-2`,
+                })}
+                {renderInput("DNI *", "dni", {
+                  required: true,
+                  inputMode: "numeric",
+                  maxLength: 8,
+                  onChange: (event) =>
+                    set("dni", event.target.value.replace(/\D/g, "").slice(0, 8)),
+                })}
+                {renderInput("CUIL", "cuil", {
+                  inputMode: "numeric",
+                  maxLength: 11,
+                  placeholder: "11 dígitos",
+                  onChange: (event) =>
+                    set("cuil", event.target.value.replace(/\D/g, "").slice(0, 11)),
+                })}
+                {renderSelect(
+                  "Sexo",
+                  "sexo",
+                  [
+                    { value: "M", label: "Masculino" },
+                    { value: "F", label: "Femenino" },
+                  ],
+                  "Seleccionar",
+                )}
+                {renderInput("Fecha de nacimiento", "fechaNacimiento", {
+                  type: "date",
+                  max: new Date().toISOString().slice(0, 10),
+                })}
+              </section>
+            )}
 
             <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
               <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground sm:col-span-2">
@@ -1099,283 +1269,342 @@ function PlanillaPage() {
                   </p>
                 </div>
               </div>
-              {renderSelect(
-                "UDO presupuestaria",
-                "idUdo",
-                options.idUdo,
-                "Seleccionar",
-                Boolean(editing && !form.afectado),
-                false,
-                (value) => void changeUdo(value),
-              )}
-              {renderSelect(
-                "Secretaría",
-                "idSecretaria",
-                options.idSecretaria,
-                form.idUdo ? "Seleccionar" : "Seleccioná primero una UDO",
-                !form.idUdo,
-                loadingLevels.secretarias,
-                (value) => void changeSecretaria(value),
-              )}
-              {renderSelect(
-                "Dirección",
-                "idDireccion",
-                options.idDireccion,
-                form.idSecretaria ? "Seleccionar" : "Seleccioná primero una Secretaría",
-                !form.idSecretaria,
-                loadingLevels.direcciones,
-                (value) => void changeDireccion(value),
-              )}
-              {renderSelect(
-                "Unidad organizativa (Subdirección / Coordinación)",
-                "idUnidad",
-                options.idUnidad,
-                form.idDireccion ? "Seleccionar" : "Seleccioná primero una Dirección",
-                !form.idDireccion,
-                loadingLevels.unidades,
-                (value) => void changeUnidad(value),
-              )}
-              {renderSelect(
-                "Sector",
-                "idSector",
-                options.idSector,
-                form.idUnidad ? "Seleccionar" : "Seleccioná primero una Unidad",
-                !form.idUnidad,
-                loadingLevels.sectores,
-                (value) => set("idSector", value),
-              )}
-              {renderSelect(
-                "Relación laboral",
-                "idRelacionLaboral",
-                options.idRelacionLaboral,
-                "Seleccionar",
-              )}
-              {renderSelect(
-                "Escalafón",
-                "idEscalafon",
-                options.idEscalafon,
-                "Seleccionar",
-                false,
-                false,
-                changeEscalafon,
-              )}
-              {renderSelect(
-                "Categoría",
-                "idCategoria",
-                categoriasDisponibles,
-                !form.idEscalafon
-                  ? "Seleccioná primero un escalafón"
-                  : categoriasDisponibles.length > 0
-                    ? "Seleccionar"
-                    : "No hay categorías para este escalafón",
-                !form.idEscalafon || categoriasDisponibles.length === 0,
-              )}
-              {renderSelect(
-                "Agrupamiento",
-                "idAgrupamiento",
-                options.idAgrupamiento,
-                "Seleccionar",
-              )}
-              {renderSelect(
-                "Título",
-                "idTitulo",
-                options.idTitulo,
-                "Seleccionar",
-                false,
-                false,
-                (value) => {
-                  set("idTitulo", value);
-                  set(
-                    "titulo",
-                    options.idTitulo.find((option) => option.value === value)?.label ?? "",
-                  );
-                },
-              )}
-              {renderSelect("Función", "idFuncion", options.idFuncion, "Seleccionar")}
-              {renderSelect("Dependencia", "idDependencia", options.idDependencia, "Seleccionar")}
-              <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3 sm:col-span-2">
-                <Checkbox
-                  id="p-controlado"
-                  checked={form.controlado}
-                  onCheckedChange={(checked) =>
-                    setForm((current) => ({ ...current, controlado: checked === true }))
-                  }
-                />
-                <div className="space-y-1">
-                  <Label htmlFor="p-controlado" className="text-sm font-medium text-foreground">
-                    Controlado
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Al guardar, el registro pasará al panel de Datos controlados.
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-              <div className="flex items-center justify-between gap-3 sm:col-span-2">
-                <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                  Novedades
-                </h2>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={addNovedad}
-                  disabled={loadingNovedades || (Boolean(editing) && !novedadesReady)}
-                >
-                  <Plus className="mr-2 size-4" aria-hidden="true" />
-                  Agregar novedad
-                </Button>
-              </div>
-              {loadingNovedades ? (
-                <p className="text-sm text-muted-foreground sm:col-span-2">
-                  Cargando novedades registradas...
-                </p>
-              ) : editing && !novedadesReady ? (
-                <p className="text-sm text-destructive sm:col-span-2" role="alert">
-                  No se pudieron cargar las novedades. Cerrá el formulario y volvé a abrirlo antes
-                  de guardar.
-                </p>
-              ) : editing && novedades.length === 0 ? (
-                <p className="text-sm text-muted-foreground sm:col-span-2">
-                  Esta persona no tiene novedades registradas.
-                </p>
-              ) : null}
-              {novedades.map((novedad, index) => {
-                const itemErrors = novedadErrors[novedad.key];
-                const typeId = `p-novedad-${novedad.key}-tipo`;
-                const desdeId = `p-novedad-${novedad.key}-desde`;
-                const hastaId = `p-novedad-${novedad.key}-hasta`;
-                const days = countCalendarDaysInclusive(novedad.fechaDesde, novedad.fechaHasta);
-                return (
-                  <div
-                    key={novedad.key}
-                    className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:col-span-2 sm:grid-cols-2"
-                  >
-                    <div className="flex items-center justify-between sm:col-span-2">
-                      <p className="text-sm font-semibold text-foreground">Novedad {index + 1}</p>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Quitar novedad ${index + 1}`}
-                        onClick={() => removeNovedad(novedad.key)}
-                      >
-                        <Trash className="size-4" aria-hidden="true" />
-                      </Button>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor={typeId} className="text-xs font-medium text-foreground">
-                        Tipo de novedad *
-                      </Label>
-                      <Select
-                        value={novedad.idTipoNovedad || "__none"}
-                        onValueChange={(value) =>
-                          updateNovedad(
-                            novedad.key,
-                            "idTipoNovedad",
-                            value === "__none" ? "" : value,
-                          )
-                        }
-                        disabled={catalogsLoading}
-                      >
-                        <SelectTrigger
-                          id={typeId}
-                          className={selectClass}
-                          aria-invalid={Boolean(itemErrors?.idTipoNovedad)}
-                          aria-describedby={
-                            itemErrors?.idTipoNovedad ? `${typeId}-error` : undefined
-                          }
-                        >
-                          <SelectValue placeholder="Seleccionar" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__none">Seleccionar</SelectItem>
-                          {sortSelectOptions(options.idTipoNovedad).map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label || option.value}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {itemErrors?.idTipoNovedad && (
-                        <p id={`${typeId}-error`} className="text-xs text-destructive">
-                          {itemErrors.idTipoNovedad}
-                        </p>
-                      )}
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor={desdeId} className="text-xs font-medium text-foreground">
-                        Fecha desde *
-                      </Label>
-                      <Input
-                        id={desdeId}
-                        type="date"
-                        required
-                        value={novedad.fechaDesde}
-                        onChange={(event) =>
-                          updateNovedad(novedad.key, "fechaDesde", event.target.value)
-                        }
-                        className={inputClass}
-                        aria-invalid={Boolean(itemErrors?.fechaDesde)}
-                        aria-describedby={itemErrors?.fechaDesde ? `${desdeId}-error` : undefined}
-                      />
-                      {itemErrors?.fechaDesde && (
-                        <p id={`${desdeId}-error`} className="text-xs text-destructive">
-                          {itemErrors.fechaDesde}
-                        </p>
-                      )}
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor={hastaId} className="text-xs font-medium text-foreground">
-                        Fecha hasta *
-                      </Label>
-                      <Input
-                        id={hastaId}
-                        type="date"
-                        required
-                        min={novedad.fechaDesde || undefined}
-                        value={novedad.fechaHasta}
-                        onChange={(event) =>
-                          updateNovedad(novedad.key, "fechaHasta", event.target.value)
-                        }
-                        className={inputClass}
-                        aria-invalid={Boolean(itemErrors?.fechaHasta)}
-                        aria-describedby={itemErrors?.fechaHasta ? `${hastaId}-error` : undefined}
-                      />
-                      {itemErrors?.fechaHasta && (
-                        <p id={`${hastaId}-error`} className="text-xs text-destructive">
-                          {itemErrors.fechaHasta}
-                        </p>
-                      )}
-                    </div>
-                    <p className="self-end pb-2 text-sm text-foreground">
-                      Días calendario:{" "}
-                      <span className="font-semibold text-sky-300">
-                        {days ?? "Completá las fechas"}
-                      </span>
-                    </p>
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <Label
-                        htmlFor={`p-novedad-${novedad.key}-observaciones`}
-                        className="text-xs font-medium text-foreground"
-                      >
-                        Observaciones
-                      </Label>
-                      <Textarea
-                        id={`p-novedad-${novedad.key}-observaciones`}
-                        value={novedad.observaciones}
-                        onChange={(event) =>
-                          updateNovedad(novedad.key, "observaciones", event.target.value)
-                        }
-                        className={inputClass}
-                        rows={3}
-                      />
+              {transferRequest ? (
+                <>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-foreground">UDO actual</Label>
+                    <div className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm">
+                      {editingLegajo?.udo
+                        ? [editingLegajo.udo.codigo, editingLegajo.udo.descripcion]
+                            .filter(Boolean)
+                            .join(" - ")
+                        : "-"}
                     </div>
                   </div>
-                );
-              })}
+                  {renderSelect(
+                    "Nueva UDO destino",
+                    "idUdo",
+                    transferUdoOptions,
+                    "Seleccionar destino",
+                    false,
+                    false,
+                    (value) => set("idUdo", value),
+                  )}
+                  <p className="text-xs text-muted-foreground sm:col-span-2">
+                    Al guardar, la solicitud quedará pendiente de aprobación por la UDO destino.
+                  </p>
+                </>
+              ) : newPersonTransfer ? (
+                <>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-foreground">UDO de origen</Label>
+                    <div className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm">
+                      {sourceUdoLabel}
+                    </div>
+                  </div>
+                  {renderTransferDestinationSelect()}
+                  <p className="text-xs text-muted-foreground sm:col-span-2">
+                    La persona se creará en tu UDO y el traslado a la UDO destino quedará pendiente
+                    de aprobación.
+                  </p>
+                </>
+              ) : (
+                <>
+                  {!editing && session?.idUdo ? (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-foreground">UDO de origen</Label>
+                      <div className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm">
+                        {sourceUdoLabel}
+                      </div>
+                    </div>
+                  ) : (
+                    renderSelect(
+                      "UDO presupuestaria",
+                      "idUdo",
+                      options.idUdo,
+                      "Seleccionar",
+                      Boolean(editing && !form.afectado),
+                      false,
+                      (value) => void changeUdo(value),
+                    )
+                  )}
+                  {renderSelect(
+                    "Secretaría",
+                    "idSecretaria",
+                    options.idSecretaria,
+                    form.idUdo ? "Seleccionar" : "Seleccioná primero una UDO",
+                    !form.idUdo,
+                    loadingLevels.secretarias,
+                    (value) => void changeSecretaria(value),
+                  )}
+                  {renderSelect(
+                    "Dirección",
+                    "idDireccion",
+                    options.idDireccion,
+                    form.idSecretaria ? "Seleccionar" : "Seleccioná primero una Secretaría",
+                    !form.idSecretaria,
+                    loadingLevels.direcciones,
+                    (value) => void changeDireccion(value),
+                  )}
+                  {renderSelect(
+                    "Unidad organizativa (Subdirección / Coordinación)",
+                    "idUnidad",
+                    options.idUnidad,
+                    form.idDireccion ? "Seleccionar" : "Seleccioná primero una Dirección",
+                    !form.idDireccion,
+                    loadingLevels.unidades,
+                    (value) => void changeUnidad(value),
+                  )}
+                  {renderSelect(
+                    "Sector",
+                    "idSector",
+                    options.idSector,
+                    form.idUnidad ? "Seleccionar" : "Seleccioná primero una Unidad",
+                    !form.idUnidad,
+                    loadingLevels.sectores,
+                    (value) => set("idSector", value),
+                  )}
+                  {renderSelect(
+                    "Relación laboral",
+                    "idRelacionLaboral",
+                    options.idRelacionLaboral,
+                    "Seleccionar",
+                  )}
+                  {renderSelect(
+                    "Escalafón",
+                    "idEscalafon",
+                    options.idEscalafon,
+                    "Seleccionar",
+                    false,
+                    false,
+                    changeEscalafon,
+                  )}
+                  {renderSelect(
+                    "Categoría",
+                    "idCategoria",
+                    categoriasDisponibles,
+                    !form.idEscalafon
+                      ? "Seleccioná primero un escalafón"
+                      : categoriasDisponibles.length > 0
+                        ? "Seleccionar"
+                        : "No hay categorías para este escalafón",
+                    !form.idEscalafon || categoriasDisponibles.length === 0,
+                  )}
+                  {renderSelect(
+                    "Agrupamiento",
+                    "idAgrupamiento",
+                    options.idAgrupamiento,
+                    "Seleccionar",
+                  )}
+                  {renderSelect(
+                    "Título",
+                    "idTitulo",
+                    options.idTitulo,
+                    "Seleccionar",
+                    false,
+                    false,
+                    (value) => {
+                      set("idTitulo", value);
+                      set(
+                        "titulo",
+                        options.idTitulo.find((option) => option.value === value)?.label ?? "",
+                      );
+                    },
+                  )}
+                  {renderSelect("Función", "idFuncion", options.idFuncion, "Seleccionar")}
+                  {renderSelect(
+                    "Dependencia",
+                    "idDependencia",
+                    options.idDependencia,
+                    "Seleccionar",
+                  )}
+                  <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3 sm:col-span-2">
+                    <Checkbox
+                      id="p-controlado"
+                      checked={form.controlado}
+                      onCheckedChange={(checked) =>
+                        setForm((current) => ({ ...current, controlado: checked === true }))
+                      }
+                    />
+                    <div className="space-y-1">
+                      <Label htmlFor="p-controlado" className="text-sm font-medium text-foreground">
+                        Controlado
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        Al guardar, el registro pasará al panel de Datos controlados.
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
             </section>
+
+            {!transferRequest && (
+              <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-3 sm:col-span-2">
+                  <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                    Novedades
+                  </h2>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={addNovedad}
+                    disabled={loadingNovedades || (Boolean(editing) && !novedadesReady)}
+                  >
+                    <Plus className="mr-2 size-4" aria-hidden="true" />
+                    Agregar novedad
+                  </Button>
+                </div>
+                {loadingNovedades ? (
+                  <p className="text-sm text-muted-foreground sm:col-span-2">
+                    Cargando novedades registradas...
+                  </p>
+                ) : editing && !novedadesReady ? (
+                  <p className="text-sm text-destructive sm:col-span-2" role="alert">
+                    No se pudieron cargar las novedades. Cerrá el formulario y volvé a abrirlo antes
+                    de guardar.
+                  </p>
+                ) : editing && novedades.length === 0 ? (
+                  <p className="text-sm text-muted-foreground sm:col-span-2">
+                    Esta persona no tiene novedades registradas.
+                  </p>
+                ) : null}
+                {novedades.map((novedad, index) => {
+                  const itemErrors = novedadErrors[novedad.key];
+                  const typeId = `p-novedad-${novedad.key}-tipo`;
+                  const desdeId = `p-novedad-${novedad.key}-desde`;
+                  const hastaId = `p-novedad-${novedad.key}-hasta`;
+                  const days = countCalendarDaysInclusive(novedad.fechaDesde, novedad.fechaHasta);
+                  return (
+                    <div
+                      key={novedad.key}
+                      className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:col-span-2 sm:grid-cols-2"
+                    >
+                      <div className="flex items-center justify-between sm:col-span-2">
+                        <p className="text-sm font-semibold text-foreground">Novedad {index + 1}</p>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Quitar novedad ${index + 1}`}
+                          onClick={() => removeNovedad(novedad.key)}
+                        >
+                          <Trash className="size-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={typeId} className="text-xs font-medium text-foreground">
+                          Tipo de novedad *
+                        </Label>
+                        <Select
+                          value={novedad.idTipoNovedad || "__none"}
+                          onValueChange={(value) =>
+                            updateNovedad(
+                              novedad.key,
+                              "idTipoNovedad",
+                              value === "__none" ? "" : value,
+                            )
+                          }
+                          disabled={catalogsLoading}
+                        >
+                          <SelectTrigger
+                            id={typeId}
+                            className={selectClass}
+                            aria-invalid={Boolean(itemErrors?.idTipoNovedad)}
+                            aria-describedby={
+                              itemErrors?.idTipoNovedad ? `${typeId}-error` : undefined
+                            }
+                          >
+                            <SelectValue placeholder="Seleccionar" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__none">Seleccionar</SelectItem>
+                            {sortSelectOptions(options.idTipoNovedad).map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label || option.value}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {itemErrors?.idTipoNovedad && (
+                          <p id={`${typeId}-error`} className="text-xs text-destructive">
+                            {itemErrors.idTipoNovedad}
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={desdeId} className="text-xs font-medium text-foreground">
+                          Fecha desde *
+                        </Label>
+                        <Input
+                          id={desdeId}
+                          type="date"
+                          required
+                          value={novedad.fechaDesde}
+                          onChange={(event) =>
+                            updateNovedad(novedad.key, "fechaDesde", event.target.value)
+                          }
+                          className={inputClass}
+                          aria-invalid={Boolean(itemErrors?.fechaDesde)}
+                          aria-describedby={itemErrors?.fechaDesde ? `${desdeId}-error` : undefined}
+                        />
+                        {itemErrors?.fechaDesde && (
+                          <p id={`${desdeId}-error`} className="text-xs text-destructive">
+                            {itemErrors.fechaDesde}
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={hastaId} className="text-xs font-medium text-foreground">
+                          Fecha hasta *
+                        </Label>
+                        <Input
+                          id={hastaId}
+                          type="date"
+                          required
+                          min={novedad.fechaDesde || undefined}
+                          value={novedad.fechaHasta}
+                          onChange={(event) =>
+                            updateNovedad(novedad.key, "fechaHasta", event.target.value)
+                          }
+                          className={inputClass}
+                          aria-invalid={Boolean(itemErrors?.fechaHasta)}
+                          aria-describedby={itemErrors?.fechaHasta ? `${hastaId}-error` : undefined}
+                        />
+                        {itemErrors?.fechaHasta && (
+                          <p id={`${hastaId}-error`} className="text-xs text-destructive">
+                            {itemErrors.fechaHasta}
+                          </p>
+                        )}
+                      </div>
+                      <p className="self-end pb-2 text-sm text-foreground">
+                        Días calendario:{" "}
+                        <span className="font-semibold text-sky-300">
+                          {days ?? "Completá las fechas"}
+                        </span>
+                      </p>
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label
+                          htmlFor={`p-novedad-${novedad.key}-observaciones`}
+                          className="text-xs font-medium text-foreground"
+                        >
+                          Observaciones
+                        </Label>
+                        <Textarea
+                          id={`p-novedad-${novedad.key}-observaciones`}
+                          value={novedad.observaciones}
+                          onChange={(event) =>
+                            updateNovedad(novedad.key, "observaciones", event.target.value)
+                          }
+                          className={inputClass}
+                          rows={3}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            )}
 
             <DialogFooter className="border-t border-border pt-4">
               <Button
@@ -1388,10 +1617,19 @@ function PlanillaPage() {
               </Button>
               <Button
                 type="submit"
-                disabled={saving || loadingNovedades || (Boolean(editing) && !novedadesReady)}
+                disabled={
+                  saving ||
+                  (!transferRequest && (loadingNovedades || (Boolean(editing) && !novedadesReady)))
+                }
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                {saving ? "Guardando..." : "Guardar persona"}
+                {saving
+                  ? "Enviando..."
+                  : transferRequest
+                    ? "Solicitar traslado"
+                    : newPersonTransfer
+                      ? "Crear y solicitar traslado"
+                      : "Guardar persona"}
               </Button>
             </DialogFooter>
           </form>

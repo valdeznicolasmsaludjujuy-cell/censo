@@ -327,11 +327,13 @@ class PersonaControllerTest {
         mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.controlado").value(false))
-                .andExpect(jsonPath("$.udo.idUdo").value(udoNueva.getIdUdo()));
+                .andExpect(jsonPath("$.udo.idUdo").value(udoNueva.getIdUdo()))
+                .andExpect(jsonPath("$.udoAnterior.idUdo").value(udoAnterior.getIdUdo()));
         mockMvc.perform(get("/api/legajos"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].afectado").value(true))
-                .andExpect(jsonPath("$[0].udo.idUdo").value(udoNueva.getIdUdo()));
+                .andExpect(jsonPath("$[0].udo.idUdo").value(udoNueva.getIdUdo()))
+                .andExpect(jsonPath("$[0].udoAnterior.idUdo").value(udoAnterior.getIdUdo()));
 
         List<HistorialLaboral> movimientos = historialLaboralRepository.findAll();
         org.junit.jupiter.api.Assertions.assertEquals(2, movimientos.size());

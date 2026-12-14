@@ -9,6 +9,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -29,6 +33,7 @@ public class LegajoService {
     private final TituloRepository tituloRepository;
     private final UdoScopeService udoScopeService;
     private final HistorialLaboralService historialLaboralService;
+    private final TrasladoUdoRepository trasladoUdoRepository;
 
     public LegajoService(
             LegajoRepository legajoRepository,
@@ -44,7 +49,8 @@ public class LegajoService {
             UnidadOrganizativaRepository unidadRepository,
             TituloRepository tituloRepository,
             UdoScopeService udoScopeService,
-            HistorialLaboralService historialLaboralService) {
+            HistorialLaboralService historialLaboralService,
+            TrasladoUdoRepository trasladoUdoRepository) {
         this.legajoRepository = legajoRepository;
         this.sectorRepository = sectorRepository;
         this.relacionLaboralRepository = relacionLaboralRepository;
@@ -59,21 +65,43 @@ public class LegajoService {
         this.tituloRepository = tituloRepository;
         this.udoScopeService = udoScopeService;
         this.historialLaboralService = historialLaboralService;
+        this.trasladoUdoRepository = trasladoUdoRepository;
     }
 
     @Transactional(readOnly = true)
-    public java.util.List<Legajo> listar() {
+    public List<Legajo> listar() {
         UdoScopeService.Scope scope = udoScopeService.currentScope();
-        if (scope.all()) return legajoRepository.findAll();
-        if (scope.idUdo() == null) return java.util.List.of();
-        return legajoRepository.findLatestByUdoId(scope.idUdo());
+        if (scope.all()) return incluirUdoAnterior(legajoRepository.findAll());
+        if (scope.idUdo() == null) return List.of();
+        return incluirUdoAnterior(legajoRepository.findLatestByUdoId(scope.idUdo()));
     }
 
     @Transactional(readOnly = true)
     public Optional<Legajo> buscarPorPersona(Long idPersona) {
         return legajoRepository.findFirstByPersona_IdPersonaOrderByIdLegajoDesc(idPersona)
                 .filter(legajo -> udoScopeService.canAccessUdo(
-                        legajo.getUdo() == null ? null : legajo.getUdo().getIdUdo()));
+                        legajo.getUdo() == null ? null : legajo.getUdo().getIdUdo()))
+                .map(this::incluirUdoAnterior);
+    }
+
+    private List<Legajo> incluirUdoAnterior(List<Legajo> legajos) {
+        if (legajos.isEmpty()) return legajos;
+        Collection<Long> ids = legajos.stream().map(Legajo::getIdLegajo).toList();
+        Map<Long, UdoPresupuestaria> udoPorLegajo = new HashMap<>();
+        trasladoUdoRepository.findByIdLegajoInAndEstadoOrderByIdTrasladoDesc(
+                        ids, TrasladoUdo.Estado.ACEPTADO)
+                .forEach(traslado -> udoPorLegajo.putIfAbsent(
+                        traslado.getIdLegajo(), traslado.getUdoOrigen()));
+        legajos.forEach(legajo -> legajo.setUdoAnterior(udoPorLegajo.get(legajo.getIdLegajo())));
+        return legajos;
+    }
+
+    private Legajo incluirUdoAnterior(Legajo legajo) {
+        trasladoUdoRepository.findFirstByIdLegajoAndEstadoOrderByIdTrasladoDesc(
+                        legajo.getIdLegajo(), TrasladoUdo.Estado.ACEPTADO)
+                .map(TrasladoUdo::getUdoOrigen)
+                .ifPresent(legajo::setUdoAnterior);
+        return legajo;
     }
 
     @Transactional

@@ -121,6 +121,7 @@ export interface Legajo {
   controlado: boolean;
   controladoAt?: string | null;
   udo?: Udo | null;
+  udoAnterior?: Udo | null;
   secretaria?: Secretaria | null;
   direccion?: Direccion | null;
   unidad?: UnidadOrganizativa | null;

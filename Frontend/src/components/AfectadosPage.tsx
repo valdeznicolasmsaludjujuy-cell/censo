@@ -23,6 +23,12 @@ function udoLabel(legajo: Legajo): string {
   return [udo.codigo, udo.descripcion].filter(Boolean).join(" - ") || `UDO ${udo.idUdo}`;
 }
 
+function udoOrigenLabel(legajo: Legajo): string {
+  const udo = legajo.udoAnterior ?? legajo.udo;
+  if (!udo) return "-";
+  return [udo.codigo, udo.descripcion].filter(Boolean).join(" - ") || `UDO ${udo.idUdo}`;
+}
+
 export function AfectadosPage() {
   const { personas, legajos, loading, refreshing, error, refresh } = useRegistryData();
   const [query, setQuery] = useState("");
@@ -56,6 +62,7 @@ export function AfectadosPage() {
         persona.apellidoNombre,
         persona.dni,
         udoLabel(legajo),
+        udoOrigenLabel(legajo),
         legajo.secretaria?.nombre,
         legajo.direccion?.nombre,
         legajo.unidad?.nombre,
@@ -82,7 +89,7 @@ export function AfectadosPage() {
             </p>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Afectados</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Legajos marcados como afectados, agrupados por su UDO actual.
+              Legajos afectados con su UDO actual y la UDO de origen.
             </p>
           </div>
           <Button type="button" variant="outline" onClick={() => void load()} disabled={refreshing}>
@@ -123,6 +130,7 @@ export function AfectadosPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>UDO presupuestaria</TableHead>
+                <TableHead>UDO de origen</TableHead>
                 <TableHead>Apellido y nombre</TableHead>
                 <TableHead>DNI</TableHead>
                 <TableHead>Secretaría</TableHead>
@@ -135,13 +143,13 @@ export function AfectadosPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
                     Cargando...
                   </TableCell>
                 </TableRow>
               ) : rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
                     {error
                       ? "No se pudieron cargar los datos."
                       : "No hay legajos afectados para la UDO asignada."}
@@ -150,7 +158,12 @@ export function AfectadosPage() {
               ) : (
                 rows.map(({ legajo, persona }) => (
                   <TableRow key={legajo.idLegajo}>
-                    <TableCell className="max-w-[220px] truncate">{udoLabel(legajo)}</TableCell>
+                    <TableCell className="max-w-[220px]">
+                      <p className="truncate">{udoLabel(legajo)}</p>
+                    </TableCell>
+                    <TableCell className="max-w-[220px]">
+                      <p className="truncate">{udoOrigenLabel(legajo)}</p>
+                    </TableCell>
                     <TableCell className="font-medium">{persona.apellidoNombre}</TableCell>
                     <TableCell>{persona.dni || "-"}</TableCell>
                     <TableCell>{legajo.secretaria?.nombre || "-"}</TableCell>
