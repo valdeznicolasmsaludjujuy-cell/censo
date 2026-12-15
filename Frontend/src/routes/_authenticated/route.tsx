@@ -122,7 +122,7 @@ function Layout() {
 
           <nav
             aria-label="Navegación principal"
-            className="relative flex gap-1 overflow-x-auto p-3 lg:flex-1 lg:flex-col lg:gap-1.5 lg:overflow-x-visible lg:p-4"
+            className="relative flex gap-1 overflow-x-auto p-3 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-1.5 lg:overflow-x-hidden lg:overflow-y-auto lg:p-4"
           >
             <p className="mb-1 hidden px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-sidebar-foreground/55 lg:block">
               Workspace
