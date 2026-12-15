@@ -115,7 +115,7 @@ function UsuariosPage() {
     setForm((current) => ({
       ...current,
       idUdo: value === "none" || value === "all" ? undefined : Number(value),
-      todasUdos: value === "all",
+      todasUdos: current.roles.includes("ADMIN") || value === "all",
     }));
   }
 
@@ -213,9 +213,11 @@ function UsuariosPage() {
                     <TableCell>{u.username}</TableCell>
                     <TableCell>{u.roles.join(", ")}</TableCell>
                     <TableCell>
-                      {u.todasUdos || u.roles.includes("ADMIN")
-                        ? "Todas"
-                        : u.udoDescripcion || "Sin UDO"}
+                      {u.roles.includes("ADMIN")
+                        ? `Todas${u.udoDescripcion ? ` · asignada: ${u.udoDescripcion}` : ""}`
+                        : u.todasUdos
+                          ? "Todas"
+                          : u.udoDescripcion || "Sin UDO"}
                     </TableCell>
                     <TableCell>
                       <span className={u.enabled ? "text-emerald-600" : "text-muted-foreground"}>
@@ -302,17 +304,8 @@ function UsuariosPage() {
                 <select
                   id="u-udo"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  value={
-                    form.roles.includes("ADMIN")
-                      ? "all"
-                      : form.todasUdos
-                        ? "all"
-                        : form.idUdo
-                          ? String(form.idUdo)
-                          : "none"
-                  }
+                  value={form.idUdo ? String(form.idUdo) : form.todasUdos ? "all" : "none"}
                   onChange={(e) => changeUdoScope(e.target.value)}
-                  disabled={form.roles.includes("ADMIN")}
                 >
                   <option value="none">Sin UDO</option>
                   <option value="all">Todas las UDO</option>
@@ -323,8 +316,9 @@ function UsuariosPage() {
                   ))}
                 </select>
                 <p className="text-xs text-muted-foreground">
-                  Sin UDO no permite consultar personas. Los administradores siempre tienen acceso a
-                  todas.
+                  {form.roles.includes("ADMIN")
+                    ? "Los administradores mantienen acceso a todas las UDO. La selección indica la UDO asignada como referencia."
+                    : "Sin UDO no permite consultar personas. Elegí una UDO para limitar el acceso."}
                 </p>
               </div>
               <div className="space-y-2">

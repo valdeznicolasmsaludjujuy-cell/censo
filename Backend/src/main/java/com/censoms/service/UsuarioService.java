@@ -109,7 +109,11 @@ public class UsuarioService {
     private void assignUdoScope(Usuario usuario, UsuarioRequest request, Set<Rol> roles) {
         boolean administrador = roles.stream().anyMatch(rol -> "ADMIN".equals(rol.getCodigo()));
         if (administrador) {
-            usuario.setUdo(null);
+            usuario.setUdo(request.getIdUdo() == null
+                    ? null
+                    : udoRepository.findById(request.getIdUdo())
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "No existe UDO con id " + request.getIdUdo())));
             usuario.setTodasUdos(true);
             return;
         }
@@ -133,8 +137,8 @@ public class UsuarioService {
                 || u.getRoles().stream().anyMatch(rol -> "ADMIN".equals(rol.getCodigo()));
         return new UsuarioResponse(u.getIdUsuario(), u.getUsername(), u.getApellidoNombre(), u.isEnabled(),
                 u.isMustChangePassword(),
-                todasUdos || u.getUdo() == null ? null : u.getUdo().getIdUdo(),
-                todasUdos || u.getUdo() == null ? null : u.getUdo().getDescripcion(),
+                u.getUdo() == null ? null : u.getUdo().getIdUdo(),
+                u.getUdo() == null ? null : u.getUdo().getDescripcion(),
                 todasUdos,
                 u.getRoles().stream().map(Rol::getCodigo).collect(Collectors.toSet()));
     }
