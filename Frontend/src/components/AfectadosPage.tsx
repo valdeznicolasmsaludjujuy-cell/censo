@@ -129,8 +129,8 @@ export function AfectadosPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>UDO presupuestaria</TableHead>
-                <TableHead>UDO de origen</TableHead>
+                <TableHead>UDO Actual</TableHead>
+                <TableHead>UDO de Origen</TableHead>
                 <TableHead>Apellido y nombre</TableHead>
                 <TableHead>DNI</TableHead>
                 <TableHead>Secretaría</TableHead>

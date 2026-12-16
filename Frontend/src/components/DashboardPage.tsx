@@ -1,10 +1,20 @@
-import { useMemo } from "react";
-import { ArrowClockwise, ClipboardText, UsersThree, UserMinus } from "@phosphor-icons/react";
+import { useMemo, useState } from "react";
+import {
+  ArrowClockwise,
+  Check,
+  ClipboardText,
+  UsersThree,
+  UserMinus,
+  CaretDown,
+} from "@phosphor-icons/react";
 import { Bar, BarChart, Cell, CartesianGrid, Pie, PieChart, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Legajo, Persona } from "@/lib/api";
 import { compareSpanish } from "@/lib/catalogs";
 import { useRegistryData } from "@/lib/useRegistryData";
@@ -16,20 +26,53 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 const chartColors = [
-  "var(--color-chart-1)",
-  "var(--color-chart-2)",
-  "var(--color-chart-3)",
-  "var(--color-chart-4)",
-  "var(--color-chart-5)",
+  "#2563eb",
+  "#ea580c",
+  "#16a34a",
+  "#db2777",
+  "#7c3aed",
+  "#0891b2",
+  "#ca8a04",
+  "#dc2626",
+  "#4f46e5",
+  "#0d9488",
+  "#65a30d",
+  "#9333ea",
 ];
 
-function distribution(labels: string[], limit = 8): Distribution[] {
+type ChartType = "bar" | "column" | "pie" | "donut";
+
+const chartTypes: { value: ChartType; label: string }[] = [
+  { value: "bar", label: "Barras" },
+  { value: "column", label: "Columnas" },
+  { value: "pie", label: "Circular" },
+  { value: "donut", label: "Dona" },
+];
+
+const ageRanges = [
+  "Menos de 18",
+  "18 a 29",
+  "30 a 39",
+  "40 a 49",
+  "50 a 59",
+  "60 o más",
+  "Sin fecha de nacimiento",
+];
+
+function distribution(labels: string[], limit = 8, preferredOrder?: string[]): Distribution[] {
   const counts = new Map<string, number>();
   for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
 
-  const sorted = [...counts.entries()].sort(
-    ([labelA, countA], [labelB, countB]) => countB - countA || compareSpanish(labelA, labelB),
-  );
+  const order = new Map((preferredOrder ?? []).map((label, index) => [label, index]));
+  const sorted = [...counts.entries()].sort(([labelA, countA], [labelB, countB]) => {
+    if (preferredOrder) {
+      return (
+        (order.get(labelA) ?? Number.MAX_SAFE_INTEGER) -
+          (order.get(labelB) ?? Number.MAX_SAFE_INTEGER) || compareSpanish(labelA, labelB)
+      );
+    }
+    return countB - countA || compareSpanish(labelA, labelB);
+  });
   const visible = sorted.slice(0, limit);
   if (sorted.length > limit) {
     visible.push(["Otros", sorted.slice(limit).reduce((total, [, count]) => total + count, 0)]);
@@ -63,6 +106,25 @@ function udoLabel(legajo: Legajo): string {
 
 function relationLabel(relation?: { descripcion: string } | null): string {
   return relation?.descripcion?.trim() || "Sin asignar";
+}
+
+function ageRange(fechaNacimiento?: string | null): string {
+  if (!fechaNacimiento) return "Sin fecha de nacimiento";
+  const [year, month, day] = fechaNacimiento.split("-").map(Number);
+  if (!year || !month || !day) return "Sin fecha de nacimiento";
+
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  if (today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day)) {
+    age -= 1;
+  }
+  if (age < 0 || age > 120) return "Sin fecha de nacimiento";
+  if (age < 18) return "Menos de 18";
+  if (age < 30) return "18 a 29";
+  if (age < 40) return "30 a 39";
+  if (age < 50) return "40 a 49";
+  if (age < 60) return "50 a 59";
+  return "60 o más";
 }
 
 function latestLegajos(legajos: Legajo[]): Legajo[] {
@@ -108,15 +170,18 @@ function DistributionCard({
   title,
   description,
   data,
-  pie = false,
+  initialType = "bar",
   loading,
 }: {
   title: string;
   description: string;
   data: Distribution[];
-  pie?: boolean;
+  initialType?: ChartType;
   loading: boolean;
 }) {
+  const [chartType, setChartType] = useState<ChartType>(initialType);
+  const isCircular = chartType === "pie" || chartType === "donut";
+  const chartHeight = isCircular ? 256 : Math.max(320, data.length * 34);
   return (
     <Card>
       <CardHeader>
@@ -134,8 +199,26 @@ function DistributionCard({
           </div>
         ) : (
           <>
-            <ChartContainer config={chartConfig} className="h-64 w-full aspect-auto">
-              {pie ? (
+            <div className="mb-3 flex flex-wrap gap-1.5" aria-label={`Tipo de gráfico: ${title}`}>
+              {chartTypes.map((option) => (
+                <Button
+                  key={option.value}
+                  type="button"
+                  size="sm"
+                  variant={chartType === option.value ? "default" : "outline"}
+                  onClick={() => setChartType(option.value)}
+                  aria-pressed={chartType === option.value}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+            <ChartContainer
+              config={chartConfig}
+              className="w-full aspect-auto"
+              style={{ height: chartHeight }}
+            >
+              {isCircular ? (
                 <PieChart>
                   <Tooltip
                     content={({ active, payload }) =>
@@ -153,8 +236,8 @@ function DistributionCard({
                     data={data}
                     dataKey="count"
                     nameKey="label"
-                    innerRadius={58}
-                    outerRadius={90}
+                    innerRadius={chartType === "donut" ? 58 : 0}
+                    outerRadius={95}
                     paddingAngle={3}
                   >
                     {data.map((entry) => (
@@ -163,22 +246,50 @@ function DistributionCard({
                   </Pie>
                 </PieChart>
               ) : (
-                <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16 }}>
-                  <CartesianGrid horizontal={false} strokeDasharray="3 3" />
-                  <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} />
+                <BarChart
+                  data={data}
+                  layout={chartType === "bar" ? "vertical" : "horizontal"}
+                  margin={{ left: 8, right: 16, bottom: chartType === "column" ? 72 : 0 }}
+                >
+                  <CartesianGrid
+                    horizontal={chartType === "bar"}
+                    vertical={chartType === "column"}
+                    strokeDasharray="3 3"
+                  />
+                  <XAxis
+                    type={chartType === "bar" ? "number" : "category"}
+                    dataKey={chartType === "bar" ? undefined : "label"}
+                    allowDecimals={false}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 10 }}
+                    angle={chartType === "column" ? -40 : 0}
+                    textAnchor={chartType === "column" ? "end" : "middle"}
+                    interval={chartType === "column" ? 0 : "preserveEnd"}
+                    height={chartType === "column" ? 88 : 30}
+                  />
                   <YAxis
-                    type="category"
-                    dataKey="label"
-                    width={135}
+                    type={chartType === "bar" ? "category" : "number"}
+                    dataKey={chartType === "bar" ? "label" : undefined}
+                    width={chartType === "bar" ? 180 : 50}
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11 }}
+                    allowDecimals={false}
                   />
                   <Tooltip
                     formatter={(value) => [Number(value).toLocaleString("es-AR"), "Personas"]}
                     cursor={{ fill: "var(--muted)" }}
                   />
-                  <Bar dataKey="count" fill="var(--color-count)" radius={[0, 5, 5, 0]} />
+                  <Bar
+                    dataKey="count"
+                    fill="var(--color-count)"
+                    radius={chartType === "bar" ? [0, 5, 5, 0] : [5, 5, 0, 0]}
+                  >
+                    {data.map((entry) => (
+                      <Cell key={entry.label} fill={entry.color} />
+                    ))}
+                  </Bar>
                 </BarChart>
               )}
             </ChartContainer>
@@ -207,6 +318,7 @@ function DistributionCard({
 
 export function DashboardPage() {
   const { personas, legajos, loading, refreshing, error, refresh } = useRegistryData();
+  const [selectedUdoIds, setSelectedUdoIds] = useState<number[]>([]);
 
   async function load() {
     try {
@@ -221,25 +333,100 @@ export function DashboardPage() {
   }
 
   const currentLegajos = useMemo(() => latestLegajos(legajos), [legajos]);
+  const availableUdos = useMemo(() => {
+    const udos = new Map<number, { id: number; label: string }>();
+    for (const legajo of currentLegajos) {
+      if (legajo.udo) {
+        udos.set(legajo.udo.idUdo, { id: legajo.udo.idUdo, label: udoLabel(legajo) });
+      }
+    }
+    return [...udos.values()].sort((a, b) => compareSpanish(a.label, b.label));
+  }, [currentLegajos]);
+  const isAllUdosSelected =
+    selectedUdoIds.length === 0 || selectedUdoIds.length === availableUdos.length;
+  const filteredLegajos = useMemo(
+    () =>
+      isAllUdosSelected
+        ? currentLegajos
+        : currentLegajos.filter(
+            (legajo) => legajo.udo && selectedUdoIds.includes(legajo.udo.idUdo),
+          ),
+    [currentLegajos, isAllUdosSelected, selectedUdoIds],
+  );
+  const filteredPersonas = useMemo(() => {
+    if (isAllUdosSelected) return personas;
+    const personaIds = new Set(filteredLegajos.map((legajo) => legajo.persona.idPersona));
+    return personas.filter((persona) => personaIds.has(persona.idPersona));
+  }, [filteredLegajos, isAllUdosSelected, personas]);
   const peopleWithLegajo = useMemo(
+    () => new Set(filteredLegajos.map((legajo) => legajo.persona.idPersona)).size,
+    [filteredLegajos],
+  );
+  const totalPeopleWithLegajo = useMemo(
     () => new Set(currentLegajos.map((legajo) => legajo.persona.idPersona)).size,
     [currentLegajos],
   );
-  const peopleWithoutLegajo = Math.max(0, personas.length - peopleWithLegajo);
+  const peopleWithoutLegajo = Math.max(0, personas.length - totalPeopleWithLegajo);
 
   const sexData = useMemo(
-    () => distribution(personas.map((persona) => sexLabel(persona.sexo))),
-    [personas],
+    () => distribution(filteredPersonas.map((persona) => sexLabel(persona.sexo))),
+    [filteredPersonas],
   );
   const relationData = useMemo(
-    () => distribution(currentLegajos.map((legajo) => relationLabel(legajo.relacionLaboral))),
-    [currentLegajos],
+    () => distribution(filteredLegajos.map((legajo) => relationLabel(legajo.relacionLaboral))),
+    [filteredLegajos],
   );
-  const udoData = useMemo(() => distribution(currentLegajos.map(udoLabel)), [currentLegajos]);
+  const udoData = useMemo(() => distribution(filteredLegajos.map(udoLabel)), [filteredLegajos]);
   const functionData = useMemo(
-    () => distribution(currentLegajos.map((legajo) => relationLabel(legajo.funcion))),
-    [currentLegajos],
+    () =>
+      distribution(
+        filteredLegajos.map((legajo) => relationLabel(legajo.funcion)),
+        Infinity,
+      ),
+    [filteredLegajos],
   );
+  const ageData = useMemo(() => {
+    const peopleById = new Map(personas.map((persona) => [persona.idPersona, persona]));
+    return distribution(
+      filteredLegajos.map((legajo) =>
+        ageRange(peopleById.get(legajo.persona.idPersona)?.fechaNacimiento),
+      ),
+      Infinity,
+      ageRanges,
+    );
+  }, [filteredLegajos, personas]);
+  const groupingData = useMemo(
+    () =>
+      distribution(
+        filteredLegajos.map((legajo) => relationLabel(legajo.agrupamiento)),
+        Infinity,
+      ),
+    [filteredLegajos],
+  );
+  const escalafonData = useMemo(
+    () =>
+      distribution(
+        filteredLegajos.map((legajo) => relationLabel(legajo.categoria?.escalafon)),
+        Infinity,
+      ),
+    [filteredLegajos],
+  );
+  const toggleUdo = (id: number, checked: boolean) => {
+    setSelectedUdoIds((current) => {
+      const currentSelection =
+        current.length === 0 || current.length === availableUdos.length
+          ? availableUdos.map((udo) => udo.id)
+          : current;
+      const selected = checked
+        ? [...currentSelection, id]
+        : currentSelection.filter((value) => value !== id);
+      const uniqueSelected = [...new Set(selected)];
+      return uniqueSelected.length >= availableUdos.length ? [] : uniqueSelected;
+    });
+  };
+  const selectedUdoLabel = isAllUdosSelected
+    ? "Todas las UDO"
+    : `${selectedUdoIds.length} UDO${selectedUdoIds.length === 1 ? "" : "s"} seleccionada${selectedUdoIds.length === 1 ? "" : "s"}`;
 
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-10">
@@ -259,6 +446,61 @@ export function DashboardPage() {
             Actualizar datos
           </Button>
         </header>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Filtrar informe por UDO</CardTitle>
+            <CardDescription>
+              Elegí una o varias UDO. Los indicadores y gráficos se actualizarán con el personal
+              asignado a la selección.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-between sm:max-w-md"
+                  disabled={loading || availableUdos.length === 0}
+                >
+                  <span className="truncate">{selectedUdoLabel}</span>
+                  <CaretDown className="ml-2 size-4 shrink-0" aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[min(22rem,calc(100vw-2rem))] p-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="mb-1 w-full justify-start"
+                  onClick={() => setSelectedUdoIds([])}
+                >
+                  <Check className="mr-2 size-4" aria-hidden="true" />
+                  Todas las UDO
+                </Button>
+                <ScrollArea className="h-64">
+                  <div className="space-y-1 p-1">
+                    {availableUdos.map((udo) => {
+                      const checked = isAllUdosSelected || selectedUdoIds.includes(udo.id);
+                      return (
+                        <label
+                          key={udo.id}
+                          className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent"
+                        >
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={(value) => toggleUdo(udo.id, value === true)}
+                          />
+                          <span className="truncate">{udo.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </ScrollArea>
+              </PopoverContent>
+            </Popover>
+          </CardContent>
+        </Card>
 
         {error && (
           <div
@@ -283,22 +525,30 @@ export function DashboardPage() {
         >
           <MetricCard
             title="Personas registradas"
-            value={personas.length}
-            description="Total de personas en el sistema"
+            value={filteredPersonas.length}
+            description={
+              isAllUdosSelected
+                ? "Total de personas en el sistema"
+                : "Personas en las UDO seleccionadas"
+            }
             icon={UsersThree}
             loading={loading}
           />
           <MetricCard
             title="Legajos"
             value={peopleWithLegajo}
-            description="Personas con legajo vigente"
+            description="Personas con legajo vigente en la selección"
             icon={ClipboardText}
             loading={loading}
           />
           <MetricCard
             title="Sin legajo"
             value={peopleWithoutLegajo}
-            description="Personas que aún no tienen legajo"
+            description={
+              isAllUdosSelected
+                ? "Personas que aún no tienen legajo"
+                : "Total global; no se atribuye a las UDO seleccionadas"
+            }
             icon={UserMinus}
             loading={loading}
           />
@@ -309,7 +559,7 @@ export function DashboardPage() {
             title="Personal por sexo"
             description="Distribución según los datos personales cargados"
             data={sexData}
-            pie
+            initialType="donut"
             loading={loading}
           />
           <DistributionCard
@@ -322,12 +572,35 @@ export function DashboardPage() {
             title="Personal por UDO presupuestaria"
             description="Distribución organizativa según el legajo vigente"
             data={udoData}
+            initialType="pie"
             loading={loading}
           />
           <DistributionCard
             title="Personal por función"
-            description="Funciones registradas en los legajos vigentes"
+            description="Funciones registradas en los legajos vigentes de la selección"
             data={functionData}
+            initialType="column"
+            loading={loading}
+          />
+          <DistributionCard
+            title="Personal por rango etario"
+            description="Edad de personas con legajo vigente, calculada desde su fecha de nacimiento"
+            data={ageData}
+            initialType="column"
+            loading={loading}
+          />
+          <DistributionCard
+            title="Personal por agrupamiento"
+            description="Agrupamientos registrados en los legajos vigentes de la selección"
+            data={groupingData}
+            initialType="pie"
+            loading={loading}
+          />
+          <DistributionCard
+            title="Personal por escalafón"
+            description="Escalafones asociados a la categoría de cada legajo vigente"
+            data={escalafonData}
+            initialType="donut"
             loading={loading}
           />
         </section>

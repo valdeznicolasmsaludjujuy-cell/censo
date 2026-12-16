@@ -533,7 +533,7 @@ export function CatalogManager({
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="border-border text-card-foreground">
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-2xl border-border text-card-foreground">
           <DialogHeader>
             <DialogTitle>
               {editing ? `Editar ${config.singular}` : `Agregar ${config.singular}`}
