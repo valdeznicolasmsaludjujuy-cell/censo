@@ -2,21 +2,27 @@ package com.censoms;
 
 import com.censoms.dto.PersonaRequest;
 import com.censoms.dto.LegajoRequest;
+import com.censoms.dto.LegajoAdicionalRequest;
 import com.censoms.dto.NovedadRequest;
+import com.censoms.domain.Adicional;
 import com.censoms.domain.Funcion;
 import com.censoms.domain.HistorialLaboral;
 import com.censoms.domain.UdoPresupuestaria;
 import com.censoms.domain.Persona;
 import com.censoms.domain.TipoNovedad;
+import com.censoms.domain.TipoAdicional;
 import com.censoms.domain.Titulo;
 import com.censoms.domain.Usuario;
 import com.censoms.repository.FuncionRepository;
 import com.censoms.repository.HistorialLaboralRepository;
+import com.censoms.repository.AdicionalRepository;
+import com.censoms.repository.LegajoAdicionalRepository;
 import com.censoms.repository.LegajoRepository;
 import com.censoms.repository.NovedadRepository;
 import com.censoms.repository.PersonaRepository;
 import com.censoms.repository.RolRepository;
 import com.censoms.repository.TipoNovedadRepository;
+import com.censoms.repository.TipoAdicionalRepository;
 import com.censoms.repository.TrasladoUdoRepository;
 import com.censoms.repository.TituloRepository;
 import com.censoms.repository.UdoPresupuestariaRepository;
@@ -69,6 +75,15 @@ class PersonaControllerTest {
     private LegajoRepository legajoRepository;
 
     @Autowired
+    private AdicionalRepository adicionalRepository;
+
+    @Autowired
+    private TipoAdicionalRepository tipoAdicionalRepository;
+
+    @Autowired
+    private LegajoAdicionalRepository legajoAdicionalRepository;
+
+    @Autowired
     private FuncionRepository funcionRepository;
 
     @Autowired
@@ -97,8 +112,11 @@ class PersonaControllerTest {
         novedadRepository.deleteAll();
         trasladoUdoRepository.deleteAll();
         historialLaboralRepository.deleteAll();
+        legajoAdicionalRepository.deleteAll();
         legajoRepository.deleteAll();
         repository.deleteAll();
+        tipoAdicionalRepository.deleteAll();
+        adicionalRepository.deleteAll();
         funcionRepository.deleteAll();
         tituloRepository.deleteAll();
         tipoNovedadRepository.deleteAll();
@@ -390,6 +408,7 @@ class PersonaControllerTest {
         LegajoRequest legajo = new LegajoRequest();
         legajo.setIdFuncion(funcion.getIdFuncion());
         legajo.setIdTitulo(titulo.getIdTitulo());
+        legajo.setFechaDesde(LocalDate.of(2012, 7, 20));
         request.setLegajo(legajo);
 
         MvcResult resultado = mockMvc.perform(post("/api/personas")
@@ -404,7 +423,8 @@ class PersonaControllerTest {
         mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.funcion.idFuncion").value(funcion.getIdFuncion()))
-                .andExpect(jsonPath("$.titulo.idTitulo").value(titulo.getIdTitulo()));
+                .andExpect(jsonPath("$.titulo.idTitulo").value(titulo.getIdTitulo()))
+                .andExpect(jsonPath("$.fechaDesde").value("2012-07-20"));
 
         mockMvc.perform(get("/api/legajos"))
                 .andExpect(status().isOk())
@@ -414,6 +434,175 @@ class PersonaControllerTest {
         mockMvc.perform(delete("/api/personas/{id}", idPersona))
                 .andExpect(status().isNoContent());
         org.junit.jupiter.api.Assertions.assertTrue(legajoRepository.findAll().isEmpty());
+    }
+
+    @Test
+    void guardaActualizaYEliminaMultiplesCategoriasDeAdicionales() throws Exception {
+        Adicional mayorHorario = crearAdicional("Mayor Horario");
+        Adicional titulo = crearAdicional("Adicional por título");
+        Adicional jefatura = crearAdicional("Adicional por jefatura");
+        TipoAdicional tipoMayorHorario = crearTipoAdicional(
+                mayorHorario, "Mayor Horario 50%");
+
+        PersonaRequest alta = new PersonaRequest();
+        alta.setApellidoNombre("Suárez, Marina");
+        alta.setDni("23456789");
+        LegajoRequest legajo = new LegajoRequest();
+        legajo.setAdicionales(List.of(
+                asignacionAdicional(mayorHorario, tipoMayorHorario),
+                asignacionAdicional(titulo, null)));
+        alta.setLegajo(legajo);
+
+        MvcResult altaResultado = mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(alta)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long idPersona = objectMapper.readTree(altaResultado.getResponse().getContentAsString())
+                .get("idPersona").asLong();
+
+        String adicionalesGuardados = mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adicionales.length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+        org.junit.jupiter.api.Assertions.assertTrue(adicionalesGuardados.contains("Mayor Horario"));
+        org.junit.jupiter.api.Assertions.assertTrue(adicionalesGuardados.contains("Adicional por título"));
+        org.junit.jupiter.api.Assertions.assertTrue(adicionalesGuardados.contains("Mayor Horario 50%"));
+
+        LegajoRequest actualizado = new LegajoRequest();
+        actualizado.setAdicionales(List.of(asignacionAdicional(jefatura, null)));
+        PersonaRequest edicion = new PersonaRequest();
+        edicion.setApellidoNombre("Suárez, Marina");
+        edicion.setDni("23456789");
+        edicion.setLegajo(actualizado);
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(edicion)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adicionales.length()").value(1))
+                .andExpect(jsonPath("$.adicionales[0].adicional.idAdicional").value(jefatura.getIdAdicional()))
+                .andExpect(jsonPath("$.adicionales[0].tipoAdicional").doesNotExist());
+
+        LegajoRequest sinAdicionales = new LegajoRequest();
+        sinAdicionales.setAdicionales(List.of());
+        edicion.setLegajo(sinAdicionales);
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(edicion)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.adicionales.length()").value(0));
+
+        mockMvc.perform(delete("/api/personas/{id}", idPersona))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void rechazaCategoriasDeAdicionalesDuplicadas() throws Exception {
+        Adicional adicional = crearAdicional("Adicional repetido");
+        LegajoRequest legajo = new LegajoRequest();
+        legajo.setAdicionales(List.of(
+                asignacionAdicional(adicional, null),
+                asignacionAdicional(adicional, null)));
+        PersonaRequest request = new PersonaRequest();
+        request.setApellidoNombre("Persona con adicional duplicado");
+        request.setDni("34567890");
+        request.setLegajo(legajo);
+
+        mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void requiereSeleccionarUnTipoCuandoSeAgregaMayorHorario() throws Exception {
+        Adicional adicional = crearAdicional("Mayor Horario con tipo obligatorio");
+        crearTipoAdicional(adicional, "Tipo obligatorio");
+        LegajoRequest legajo = new LegajoRequest();
+        legajo.setAdicionales(List.of(asignacionAdicional(adicional, null)));
+        PersonaRequest request = new PersonaRequest();
+        request.setApellidoNombre("Persona sin tipo de adicional");
+        request.setDni("45678901");
+        request.setLegajo(legajo);
+
+        mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rechazaTipoQueNoPerteneceAlAdicionalSeleccionado() throws Exception {
+        Adicional mayorHorario = crearAdicional("Mayor Horario");
+        Adicional titulo = crearAdicional("Título");
+        TipoAdicional tipoMayorHorario = crearTipoAdicional(mayorHorario, "Mayor Horario 50%");
+        LegajoRequest legajo = new LegajoRequest();
+        legajo.setAdicionales(List.of(asignacionAdicional(titulo, tipoMayorHorario)));
+        PersonaRequest request = new PersonaRequest();
+        request.setApellidoNombre("Persona con tipo de adicional ajeno");
+        request.setDni("56789012");
+        request.setLegajo(legajo);
+
+        mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(authorities = {"CATALOGO_WRITE", "ROLES_WRITE"})
+    void administraCatalogosDeAdicionalYTipoDesdeDatosMaestros() throws Exception {
+        MvcResult adicionalResultado = mockMvc.perform(post("/api/adicionales")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"descripcion\":\"Adicional de prueba\",\"estado\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long idAdicional = objectMapper.readTree(adicionalResultado.getResponse().getContentAsString())
+                .get("idAdicional").asLong();
+
+        MvcResult tipoResultado = mockMvc.perform(post("/api/tipos-adicionales")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idAdicional\":" + idAdicional
+                                + ",\"descripcion\":\"Tipo de prueba\",\"estado\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long idTipo = objectMapper.readTree(tipoResultado.getResponse().getContentAsString())
+                .get("idTipoAdicional").asLong();
+
+        mockMvc.perform(get("/api/tipos-adicionales"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].adicional.idAdicional").value(idAdicional));
+        mockMvc.perform(delete("/api/tipos-adicionales/{id}", idTipo))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/adicionales/{id}", idAdicional))
+                .andExpect(status().isNoContent());
+    }
+
+    private Adicional crearAdicional(String descripcion) {
+        Adicional adicional = new Adicional();
+        adicional.setDescripcion(descripcion);
+        return adicionalRepository.save(adicional);
+    }
+
+    private TipoAdicional crearTipoAdicional(Adicional adicional, String descripcion) {
+        TipoAdicional tipo = new TipoAdicional();
+        tipo.setAdicional(adicional);
+        tipo.setDescripcion(descripcion);
+        return tipoAdicionalRepository.save(tipo);
+    }
+
+    private LegajoAdicionalRequest asignacionAdicional(Adicional adicional, TipoAdicional tipo) {
+        LegajoAdicionalRequest request = new LegajoAdicionalRequest();
+        request.setIdAdicional(adicional.getIdAdicional());
+        if (tipo != null) {
+            request.setIdTipoAdicional(tipo.getIdTipoAdicional());
+        }
+        return request;
     }
 
     @Test

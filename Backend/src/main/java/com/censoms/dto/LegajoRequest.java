@@ -1,5 +1,8 @@
 package com.censoms.dto;
 
+import java.time.LocalDate;
+import java.util.List;
+
 public class LegajoRequest {
 
     private Long idUdo;
@@ -15,6 +18,8 @@ public class LegajoRequest {
     private Long idTitulo;
     private Boolean afectado;
     private Boolean controlado;
+    private LocalDate fechaDesde;
+    private List<LegajoAdicionalRequest> adicionales;
 
     public Long getIdUdo() { return idUdo; }
     public void setIdUdo(Long idUdo) { this.idUdo = idUdo; }
@@ -42,11 +47,16 @@ public class LegajoRequest {
     public void setAfectado(Boolean afectado) { this.afectado = afectado; }
     public Boolean getControlado() { return controlado; }
     public void setControlado(Boolean controlado) { this.controlado = controlado; }
+    public LocalDate getFechaDesde() { return fechaDesde; }
+    public void setFechaDesde(LocalDate fechaDesde) { this.fechaDesde = fechaDesde; }
+    public List<LegajoAdicionalRequest> getAdicionales() { return adicionales; }
+    public void setAdicionales(List<LegajoAdicionalRequest> adicionales) { this.adicionales = adicionales; }
 
     public boolean hasValues() {
         return idUdo != null || idSecretaria != null || idDireccion != null || idUnidad != null
                 || idSector != null || idRelacionLaboral != null || idCategoria != null
                 || idAgrupamiento != null || idFuncion != null || idDependencia != null
-                || idTitulo != null || Boolean.TRUE.equals(afectado) || controlado != null;
+                || idTitulo != null || Boolean.TRUE.equals(afectado) || controlado != null
+                || fechaDesde != null || (adicionales != null && !adicionales.isEmpty());
     }
 }

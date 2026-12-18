@@ -1,5 +1,6 @@
 import {
   agrupamientosApi,
+  adicionalesApi,
   categoriasApi,
   dependenciasApi,
   direccionesApi,
@@ -9,6 +10,7 @@ import {
   secretariasApi,
   sectoresApi,
   tiposNovedadApi,
+  tiposAdicionalesApi,
   titulosApi,
   udosApi,
   unidadesApi,
@@ -42,6 +44,7 @@ export type References = {
   direcciones: SelectOption[];
   unidades: SelectOption[];
   escalafones: SelectOption[];
+  adicionales: SelectOption[];
 };
 
 export const EMPTY_REFERENCES: References = {
@@ -50,6 +53,7 @@ export const EMPTY_REFERENCES: References = {
   direcciones: [],
   unidades: [],
   escalafones: [],
+  adicionales: [],
 };
 
 export type CatalogItem = {
@@ -500,6 +504,52 @@ const tiposNovedadConfig = simpleConfig(
   "idTipoNovedad",
   tiposNovedadApi,
 );
+const adicionalesConfig = simpleConfig(
+  "adicionales",
+  "Adicionales",
+  "adicional",
+  "idAdicional",
+  adicionalesApi,
+);
+const tiposAdicionalesConfig: CatalogConfig = {
+  key: "tipos-adicionales",
+  label: "Tipos de adicional",
+  singular: "tipo de adicional",
+  group: "catalogos",
+  idField: "idTipoAdicional",
+  api: adaptApi(tiposAdicionalesApi),
+  toItem: (raw) => ({
+    id: asNumber(raw["idTipoAdicional"]),
+    nombre: asString(raw["descripcion"]) || "Sin descripción",
+    codigo: `#${asNumber(raw["idTipoAdicional"])}`,
+    descripcion: describeRelation(raw["adicional"]),
+    estado: asBoolean(raw["estado"]),
+    raw,
+  }),
+  emptyForm: () => ({ idAdicional: "0", descripcion: "", estado: true }),
+  toForm: (raw) => ({
+    idAdicional: relationId(raw, "adicional", "idAdicional"),
+    descripcion: asString(raw["descripcion"]),
+    estado: asBoolean(raw["estado"]),
+  }),
+  fields: (references) => [
+    {
+      name: "idAdicional",
+      label: "Adicional",
+      kind: "select",
+      required: true,
+      options: references.adicionales,
+    },
+    { name: "descripcion", label: "Descripción", kind: "text", required: true },
+    { name: "estado", label: "Activo", kind: "boolean" },
+  ],
+  serialize: (form) => ({
+    idAdicional: asNumber(form["idAdicional"]),
+    descripcion: asString(form["descripcion"]).trim(),
+    estado: asBoolean(form["estado"]),
+  }),
+  validate: (form) => (asNumber(form["idAdicional"]) > 0 ? null : "Seleccioná un adicional"),
+};
 const titulosConfig = simpleConfig("titulos", "Títulos", "título", "idTitulo", titulosApi);
 
 export const ESTRUCTURA_CONFIGS: CatalogConfig[] = [
@@ -519,17 +569,26 @@ export const OTROS_CATALOGOS_CONFIGS: CatalogConfig[] = [
   escalafonesConfig,
   relacionesLaboralesConfig,
   tiposNovedadConfig,
+  adicionalesConfig,
+  tiposAdicionalesConfig,
 ];
 
 export async function loadCatalogReferences(): Promise<References> {
-  const [udosData, secretariasData, direccionesData, unidadesData, escalafonesData] =
-    await Promise.all([
-      udosApi.list(),
-      secretariasApi.list(),
-      direccionesApi.list(),
-      unidadesApi.list(),
-      escalafonesApi.list(),
-    ]);
+  const [
+    udosData,
+    secretariasData,
+    direccionesData,
+    unidadesData,
+    escalafonesData,
+    adicionalesData,
+  ] = await Promise.all([
+    udosApi.list(),
+    secretariasApi.list(),
+    direccionesApi.list(),
+    unidadesApi.list(),
+    escalafonesApi.list(),
+    adicionalesApi.list(),
+  ]);
 
   return {
     udos: udosData.map((udo) => ({
@@ -552,5 +611,11 @@ export async function loadCatalogReferences(): Promise<References> {
       value: String(asNumber(escalafon["idEscalafon"])),
       label: asString(escalafon["descripcion"]),
     })),
+    adicionales: adicionalesData
+      .filter((adicional) => adicional["estado"] === true)
+      .map((adicional) => ({
+        value: String(asNumber(adicional["idAdicional"])),
+        label: asString(adicional["descripcion"]),
+      })),
   };
 }

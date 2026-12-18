@@ -1,6 +1,7 @@
 package com.censoms.service;
 
 import com.censoms.domain.*;
+import com.censoms.dto.LegajoAdicionalRequest;
 import com.censoms.dto.LegajoRequest;
 import com.censoms.exception.ResourceNotFoundException;
 import com.censoms.repository.*;
@@ -10,7 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,6 +23,8 @@ import java.util.Optional;
 public class LegajoService {
 
     private final LegajoRepository legajoRepository;
+    private final AdicionalRepository adicionalRepository;
+    private final TipoAdicionalRepository tipoAdicionalRepository;
     private final SectorRepository sectorRepository;
     private final RelacionLaboralRepository relacionLaboralRepository;
     private final CategoriaRepository categoriaRepository;
@@ -37,6 +42,8 @@ public class LegajoService {
 
     public LegajoService(
             LegajoRepository legajoRepository,
+            AdicionalRepository adicionalRepository,
+            TipoAdicionalRepository tipoAdicionalRepository,
             SectorRepository sectorRepository,
             RelacionLaboralRepository relacionLaboralRepository,
             CategoriaRepository categoriaRepository,
@@ -52,6 +59,8 @@ public class LegajoService {
             HistorialLaboralService historialLaboralService,
             TrasladoUdoRepository trasladoUdoRepository) {
         this.legajoRepository = legajoRepository;
+        this.adicionalRepository = adicionalRepository;
+        this.tipoAdicionalRepository = tipoAdicionalRepository;
         this.sectorRepository = sectorRepository;
         this.relacionLaboralRepository = relacionLaboralRepository;
         this.categoriaRepository = categoriaRepository;
@@ -129,6 +138,12 @@ public class LegajoService {
         boolean afectadoAnterior = legajo.isAfectado();
         legajo.setPersona(persona);
         if (request != null) {
+            if (request.getFechaDesde() != null) {
+                legajo.setFechaDesde(request.getFechaDesde());
+            }
+            if (request.getAdicionales() != null) {
+                legajo.setAdicionales(sincronizarAdicionales(legajo, request.getAdicionales()));
+            }
             legajo.setUdo(encontrar(udoRepository, request.getIdUdo(), "UDO"));
             if (request.getAfectado() != null) {
                 legajo.setAfectado(request.getAfectado());
@@ -159,6 +174,40 @@ public class LegajoService {
             historialLaboralService.registrarCambioUdo(guardado, udoAnterior, afectadoAnterior);
         }
         return guardado;
+    }
+
+    private List<LegajoAdicional> sincronizarAdicionales(
+            Legajo legajo,
+            List<LegajoAdicionalRequest> solicitudes) {
+        List<LegajoAdicional> adicionales = new ArrayList<>();
+        HashSet<Long> categoriasRepetidas = new HashSet<>();
+        for (LegajoAdicionalRequest solicitud : solicitudes) {
+            if (solicitud == null || solicitud.getIdAdicional() == null) {
+                throw new IllegalArgumentException("La categoría del adicional es obligatoria");
+            }
+            if (!categoriasRepetidas.add(solicitud.getIdAdicional())) {
+                throw new IllegalArgumentException("No se puede repetir una categoría de adicional");
+            }
+            Adicional adicional = encontrar(adicionalRepository, solicitud.getIdAdicional(), "adicional");
+            TipoAdicional tipo = solicitud.getIdTipoAdicional() == null
+                    ? null
+                    : encontrar(tipoAdicionalRepository, solicitud.getIdTipoAdicional(), "tipo de adicional");
+            if (tipo != null && !Objects.equals(
+                    tipo.getAdicional().getIdAdicional(), adicional.getIdAdicional())) {
+                throw new IllegalArgumentException("El tipo seleccionado no corresponde al adicional");
+            }
+            if (tipo == null && !tipoAdicionalRepository
+                    .findByAdicional_IdAdicionalAndEstadoTrueOrderByDescripcionAsc(adicional.getIdAdicional())
+                    .isEmpty()) {
+                throw new IllegalArgumentException("Seleccioná un tipo para " + adicional.getDescripcion());
+            }
+            LegajoAdicional asignacion = new LegajoAdicional();
+            asignacion.setLegajo(legajo);
+            asignacion.setAdicional(adicional);
+            asignacion.setTipoAdicional(tipo);
+            adicionales.add(asignacion);
+        }
+        return adicionales;
     }
 
     private void validarJerarquia(Legajo legajo) {

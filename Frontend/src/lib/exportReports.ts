@@ -2,7 +2,13 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { formatIsoDate } from "@/lib/utils";
-import { personasApi, type Legajo, type Persona } from "@/lib/api";
+import {
+  adicionalesApi,
+  personasApi,
+  tiposAdicionalesApi,
+  type Legajo,
+  type Persona,
+} from "@/lib/api";
 
 type ReportRow = {
   "ID Persona": number;
@@ -23,6 +29,7 @@ type ReportRow = {
   Agrupamiento: string;
   Función: string;
   Dependencia: string;
+  Adicionales: string;
   Afectado: string;
   Controlado: string;
   "Controlado el": string;
@@ -50,13 +57,18 @@ function udoLabel(legajo?: Legajo): string {
   return [legajo.udo.codigo, legajo.udo.descripcion].filter(Boolean).join(" - ");
 }
 
-function buildRows(personas: Persona[], legajos: Legajo[]): ReportRow[] {
+function latestLegajos(legajos: Legajo[]): Map<number, Legajo> {
   const latestByPerson = new Map<number, Legajo>();
   for (const legajo of legajos) {
     const id = legajo.persona.idPersona;
     const current = latestByPerson.get(id);
     if (!current || legajo.idLegajo > current.idLegajo) latestByPerson.set(id, legajo);
   }
+  return latestByPerson;
+}
+
+function buildRows(personas: Persona[], legajos: Legajo[]): ReportRow[] {
+  const latestByPerson = latestLegajos(legajos);
 
   return personas
     .slice()
@@ -84,6 +96,15 @@ function buildRows(personas: Persona[], legajos: Legajo[]): ReportRow[] {
         Dependencia: legajo?.dependenciaRef?.idDependencia
           ? String(legajo.dependenciaRef.idDependencia)
           : "-",
+        Adicionales:
+          legajo?.adicionales
+            ?.map((item) =>
+              item.tipoAdicional
+                ? `${item.adicional.descripcion}: ${item.tipoAdicional.descripcion}`
+                : item.adicional.descripcion,
+            )
+            .filter((label): label is string => Boolean(label))
+            .join("; ") || "-",
         Afectado: legajo?.afectado ? "Sí" : "No",
         Controlado: legajo?.controlado ? "Sí" : "No",
         "Controlado el": formatDateTime(legajo?.controladoAt),
@@ -91,8 +112,44 @@ function buildRows(personas: Persona[], legajos: Legajo[]): ReportRow[] {
     });
 }
 
-export async function exportExcel(personas: Persona[], legajos: Legajo[]) {
+export async function exportExcel(
+  personas: Persona[],
+  legajos: Legajo[],
+  catalogoAdicionales: Awaited<ReturnType<typeof adicionalesApi.list>>,
+  catalogoTipos: Awaited<ReturnType<typeof tiposAdicionalesApi.list>>,
+) {
   const rows = buildRows(personas, legajos);
+  const categorias = catalogoAdicionales
+    .filter((adicional) => adicional.estado)
+    .sort((a, b) => a.descripcion.localeCompare(b.descripcion, "es"));
+  const latestByPerson = latestLegajos(legajos);
+  const sortedPersonas = personas
+    .slice()
+    .sort((a, b) => a.apellidoNombre.localeCompare(b.apellidoNombre, "es"));
+
+  const excelRows = rows.map((row, index) => {
+    const legajo = latestByPerson.get(sortedPersonas[index].idPersona);
+    const asignados = new Map<number, string[]>();
+    for (const asignado of legajo?.adicionales ?? []) {
+      const id = asignado.adicional.idAdicional;
+      const existentes = asignados.get(id) ?? [];
+      if (asignado.tipoAdicional) existentes.push(asignado.tipoAdicional.descripcion);
+      else if (!existentes.includes("Sí")) existentes.push("Sí");
+      asignados.set(id, existentes);
+    }
+    const cells: Record<string, string | number> = {
+      "N°": index + 1,
+    };
+    for (const [key, cell] of Object.entries(row)) {
+      if (key === "ID Persona" || key === "Adicionales") continue;
+      cells[key] = cell;
+    }
+    for (const categoria of categorias) {
+      cells[categoria.descripcion] = (asignados.get(categoria.idAdicional) ?? []).join("; ");
+    }
+    return cells;
+  });
+
   const novedades = await Promise.all(
     personas.map(async (persona) => {
       const items = await personasApi.listNovedades(persona.idPersona);
@@ -109,8 +166,8 @@ export async function exportExcel(personas: Persona[], legajos: Legajo[]) {
   );
 
   const workbook = XLSX.utils.book_new();
-  const recordsSheet = XLSX.utils.json_to_sheet(rows);
-  recordsSheet["!cols"] = Object.keys(rows[0] ?? {}).map((key) => ({
+  const recordsSheet = XLSX.utils.json_to_sheet(excelRows);
+  recordsSheet["!cols"] = Object.keys(excelRows[0] ?? {}).map((key) => ({
     wch: Math.min(Math.max(key.length, 18), 34),
   }));
   XLSX.utils.book_append_sheet(workbook, recordsSheet, "Registros");

@@ -80,6 +80,30 @@ export interface PersonaRequest {
   novedades?: NovedadRequest[] | undefined;
 }
 
+export interface AdicionalCatalogo {
+  idAdicional: number;
+  descripcion: string;
+  estado: boolean;
+}
+
+export interface TipoAdicionalCatalogo {
+  idTipoAdicional: number;
+  adicional: AdicionalCatalogo;
+  descripcion: string;
+  estado: boolean;
+}
+
+export interface LegajoAdicionalRequest {
+  idAdicional: number;
+  idTipoAdicional?: number | undefined;
+}
+
+export interface LegajoAdicional {
+  id: number;
+  adicional: AdicionalCatalogo;
+  tipoAdicional?: TipoAdicionalCatalogo | null;
+}
+
 export interface LegajoRequest {
   afectado?: boolean | undefined;
   controlado?: boolean | undefined;
@@ -94,6 +118,8 @@ export interface LegajoRequest {
   idFuncion?: number | undefined;
   idDependencia?: number | undefined;
   idTitulo?: number | undefined;
+  fechaDesde?: string | undefined;
+  adicionales?: LegajoAdicionalRequest[] | undefined;
 }
 
 export interface NovedadRequest {
@@ -117,6 +143,7 @@ export interface NovedadResponse {
 export interface Legajo {
   idLegajo: number;
   persona: { idPersona: number };
+  fechaDesde?: string | null;
   afectado: boolean;
   controlado: boolean;
   controladoAt?: string | null;
@@ -132,6 +159,7 @@ export interface Legajo {
   funcion?: { idFuncion: number; descripcion: string } | null;
   dependenciaRef?: { idDependencia: number } | null;
   titulo?: { idTitulo: number; descripcion: string } | null;
+  adicionales?: LegajoAdicional[] | null;
 }
 
 export interface TrasladoUdo {
@@ -269,6 +297,22 @@ export const funcionesApi = catalogApi("/funciones", "idFuncion");
 export const relacionesLaboralesApi = catalogApi("/relaciones-laborales", "idRelacionLaboral");
 export const tiposNovedadApi = catalogApi("/tipos-novedad", "idTipoNovedad");
 export const titulosApi = catalogApi("/titulos", "idTitulo");
+export const adicionalesApi = catalogApi("/adicionales", "idAdicional");
+
+export const tiposAdicionalesApi = {
+  list: () => apiRequest<TipoAdicionalCatalogo[]>("/tipos-adicionales"),
+  create: (data: { idAdicional: number; descripcion: string; estado: boolean }) =>
+    apiRequest<TipoAdicionalCatalogo>("/tipos-adicionales", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  update: (id: number, data: { idAdicional: number; descripcion: string; estado: boolean }) =>
+    apiRequest<TipoAdicionalCatalogo>(`/tipos-adicionales/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+  remove: (id: number) => apiRequest<void>(`/tipos-adicionales/${id}`, { method: "DELETE" }),
+};
 
 export interface Udo {
   idUdo: number;

@@ -1,5 +1,6 @@
 package com.censoms.domain;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -11,6 +12,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import jakarta.persistence.OneToMany;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -18,6 +20,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @JsonIgnoreProperties({"hibernateLazyInitializer","handler"})
@@ -58,6 +62,9 @@ public class Legajo {
 
     @Column(name = "adic_por_jefatura", precision = 12, scale = 2)
     private BigDecimal adicPorJefatura;
+
+    @OneToMany(mappedBy = "legajo", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    private List<LegajoAdicional> adicionales = new ArrayList<>();
 
     @Column(nullable = false)
     private boolean afectado = false;
@@ -185,6 +192,17 @@ public class Legajo {
 
     public void setAdicPorJefatura(BigDecimal adicPorJefatura) {
         this.adicPorJefatura = adicPorJefatura;
+    }
+
+    public List<LegajoAdicional> getAdicionales() {
+        return adicionales;
+    }
+
+    public void setAdicionales(List<LegajoAdicional> adicionales) {
+        this.adicionales.clear();
+        if (adicionales != null) {
+            this.adicionales.addAll(adicionales);
+        }
     }
 
     public boolean isAfectado() {

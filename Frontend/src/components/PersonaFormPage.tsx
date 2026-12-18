@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { differenceInMonths, differenceInYears } from "date-fns";
 import {
   ArrowsClockwise,
   DownloadSimple,
@@ -15,6 +16,7 @@ import { exportExcel, exportPdf } from "@/lib/exportReports";
 import { useRegistryData } from "@/lib/useRegistryData";
 import {
   ApiError,
+  adicionalesApi,
   agrupamientosApi,
   categoriasApi,
   dependenciasApi,
@@ -26,16 +28,21 @@ import {
   secretariasApi,
   sectoresApi,
   tiposNovedadApi,
+  tiposAdicionalesApi,
   trasladosUdoApi,
   titulosApi,
   udosApi,
   unidadesApi,
   type Categoria,
+  type AdicionalCatalogo,
+  type LegajoAdicional,
+  type LegajoAdicionalRequest,
   type Legajo,
   type LegajoRequest,
   type NovedadRequest,
   type Persona,
   type PersonaRequest,
+  type TipoAdicionalCatalogo,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -71,6 +78,7 @@ type FormState = {
   cuil: string;
   sexo: string;
   fechaNacimiento: string;
+  fechaIngreso: string;
   titulo: string;
   idTitulo: string;
   idUdo: string;
@@ -103,6 +111,11 @@ type NovedadForm = {
   observaciones: string;
 };
 type NovedadErrors = Record<string, Partial<Record<NovedadField, string>>>;
+type AdicionalForm = {
+  key: string;
+  idAdicional: string;
+  idTipoAdicional: string;
+};
 
 const empty: FormState = {
   apellidoNombre: "",
@@ -110,6 +123,7 @@ const empty: FormState = {
   cuil: "",
   sexo: "",
   fechaNacimiento: "",
+  fechaIngreso: "",
   titulo: "",
   idTitulo: "",
   idUdo: "",
@@ -183,8 +197,18 @@ function validate(form: FormState): Errors {
   if (form.cuil && !isValidCuil(form.cuil)) {
     errors.cuil = "El CUIL debe tener exactamente 11 dígitos";
   }
-  if (form.fechaNacimiento && form.fechaNacimiento > new Date().toISOString().slice(0, 10)) {
-    errors.fechaNacimiento = "La fecha de nacimiento no puede ser futura";
+  if (form.fechaNacimiento) {
+    const birthDate = parseDateDisplay(form.fechaNacimiento);
+    if (!birthDate) {
+      errors.fechaNacimiento = "Ingresá la fecha en formato dd/mm/aaaa";
+    } else {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (birthDate > today) errors.fechaNacimiento = "La fecha de nacimiento no puede ser futura";
+    }
+  }
+  if (form.fechaIngreso && !parseDateDisplay(form.fechaIngreso)) {
+    errors.fechaIngreso = "Ingresá la fecha en formato dd/mm/aaaa";
   }
   return errors;
 }
@@ -221,7 +245,79 @@ function countCalendarDaysInclusive(fechaDesde: string, fechaHasta: string): num
     : null;
 }
 
-function toRequest(form: FormState, novedades: NovedadForm[]): PersonaRequest {
+function parseDateDisplay(value: string): Date | null {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function isoDateToDisplay(value?: string | null): string {
+  return value ? formatIsoDate(value) : "";
+}
+
+function displayDateToIso(value: string): string | undefined {
+  const date = parseDateDisplay(value);
+  if (!date) return undefined;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function additionalForms(items?: LegajoAdicional[] | null): AdicionalForm[] {
+  return (items ?? []).map((item) => ({
+    key: `adicional-registrado-${item.id}`,
+    idAdicional: String(item.adicional.idAdicional),
+    idTipoAdicional: item.tipoAdicional ? String(item.tipoAdicional.idTipoAdicional) : "",
+  }));
+}
+
+function formatDateTyping(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+function calculateAge(value: string): string {
+  const birthDate = parseDateDisplay(value);
+  if (!birthDate) return value ? "Fecha inválida" : "Sin calcular";
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (birthDate > today) return "Fecha futura";
+  const years = differenceInYears(today, birthDate);
+  return `${years} ${years === 1 ? "año" : "años"}`;
+}
+
+function calculateSeniority(value: string): string {
+  const admissionDate = parseDateDisplay(value);
+  if (!admissionDate) return value ? "Fecha inválida" : "Sin calcular";
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (admissionDate > today) return "Fecha futura";
+
+  const totalMonths = differenceInMonths(today, admissionDate);
+  const years = Math.floor(totalMonths / 12);
+  const months = totalMonths % 12;
+  if (years === 0 && months === 0) return "Menos de 1 mes";
+  if (years === 0) return `${months} ${months === 1 ? "mes" : "meses"}`;
+  if (months === 0) return `${years} ${years === 1 ? "año" : "años"}`;
+  return `${years} ${years === 1 ? "año" : "años"} y ${months} ${months === 1 ? "mes" : "meses"}`;
+}
+
+function toRequest(
+  form: FormState,
+  novedades: NovedadForm[],
+  adicionales: AdicionalForm[],
+): PersonaRequest {
   const legajo: LegajoRequest = {
     idUdo: idOrUndefined(form.idUdo),
     idSecretaria: idOrUndefined(form.idSecretaria),
@@ -234,6 +330,11 @@ function toRequest(form: FormState, novedades: NovedadForm[]): PersonaRequest {
     idFuncion: idOrUndefined(form.idFuncion),
     idDependencia: idOrUndefined(form.idDependencia),
     idTitulo: idOrUndefined(form.idTitulo),
+    fechaDesde: displayDateToIso(form.fechaIngreso),
+    adicionales: adicionales.map((adicional) => ({
+      idAdicional: Number(adicional.idAdicional),
+      ...(adicional.idTipoAdicional ? { idTipoAdicional: Number(adicional.idTipoAdicional) } : {}),
+    })),
     afectado: form.afectado,
     controlado: form.controlado,
   };
@@ -249,7 +350,7 @@ function toRequest(form: FormState, novedades: NovedadForm[]): PersonaRequest {
     dni: form.dni,
     cuil: form.cuil.replace(/\D/g, "") || undefined,
     sexo: form.sexo || undefined,
-    fechaNacimiento: form.fechaNacimiento || undefined,
+    fechaNacimiento: displayDateToIso(form.fechaNacimiento),
     titulo: form.titulo || undefined,
     legajo,
     novedades: novedadesRequest,
@@ -263,7 +364,8 @@ function formFromLegajo(persona: Persona, legajo?: Legajo): FormState {
     dni: persona.dni || "",
     cuil: (persona.cuil || "").replace(/\D/g, ""),
     sexo: persona.sexo || "",
-    fechaNacimiento: persona.fechaNacimiento || "",
+    fechaNacimiento: isoDateToDisplay(persona.fechaNacimiento),
+    fechaIngreso: isoDateToDisplay(legajo?.fechaDesde),
     titulo: persona.titulo || "",
     idUdo: relationId(legajo?.udo, "idUdo"),
     idSecretaria: relationId(legajo?.secretaria, "idSecretaria"),
@@ -298,6 +400,13 @@ function PlanillaPage() {
   const [editing, setEditing] = useState<Persona | null>(null);
   const [form, setForm] = useState<FormState>(empty);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [catalogoAdicionales, setCatalogoAdicionales] = useState<AdicionalCatalogo[]>([]);
+  const [catalogoTiposAdicionales, setCatalogoTiposAdicionales] = useState<TipoAdicionalCatalogo[]>(
+    [],
+  );
+  const [adicionales, setAdicionales] = useState<AdicionalForm[]>([]);
+  const [adicionalPendiente, setAdicionalPendiente] = useState("");
+  const [errorAdicionales, setErrorAdicionales] = useState<Record<string, string>>({});
   const [novedades, setNovedades] = useState<NovedadForm[]>([]);
   const [loadingNovedades, setLoadingNovedades] = useState(false);
   const [novedadesReady, setNovedadesReady] = useState(true);
@@ -314,6 +423,7 @@ function PlanillaPage() {
   const cascadeRequest = useRef(0);
   const noveltyRequest = useRef(0);
   const nextNovedadKey = useRef(0);
+  const nextAdicionalKey = useRef(0);
 
   async function load() {
     try {
@@ -335,6 +445,8 @@ function PlanillaPage() {
       dependenciasApi.list(),
       titulosApi.list(),
       tiposNovedadApi.list(),
+      adicionalesApi.list(),
+      tiposAdicionalesApi.list(),
     ])
       .then(
         ([
@@ -347,6 +459,8 @@ function PlanillaPage() {
           dependencias,
           titulos,
           tiposNovedad,
+          adicionalesCatalogo,
+          tiposAdicionalesCatalogo,
         ]) => {
           if (!active) return;
           setOptions((current) => ({
@@ -366,6 +480,14 @@ function PlanillaPage() {
             idTipoNovedad: optionList(tiposNovedad, "idTipoNovedad", "descripcion"),
           }));
           setCategorias(categorias);
+          setCatalogoAdicionales(
+            adicionalesCatalogo.map((adicional) => ({
+              idAdicional: Number(adicional["idAdicional"]),
+              descripcion: String(adicional["descripcion"] ?? ""),
+              estado: adicional["estado"] === true,
+            })),
+          );
+          setCatalogoTiposAdicionales(tiposAdicionalesCatalogo);
         },
       )
       .catch((error: unknown) => {
@@ -435,7 +557,13 @@ function PlanillaPage() {
     }
     setExporting(format);
     try {
-      if (format === "excel") await exportExcel(items, legajos);
+      if (format === "excel") {
+        const [catalogoAdicionales, catalogoTipos] = await Promise.all([
+          adicionalesApi.list(),
+          tiposAdicionalesApi.list(),
+        ]);
+        await exportExcel(items, legajos, catalogoAdicionales, catalogoTipos);
+      }
       else await exportPdf(items, legajos);
       toast.success(format === "excel" ? "Reporte Excel descargado" : "Reporte PDF descargado");
     } catch (error) {
@@ -456,6 +584,39 @@ function PlanillaPage() {
       ...current,
       { key, idTipoNovedad: "", fechaDesde: "", fechaHasta: "", observaciones: "" },
     ]);
+  }
+
+  function addAdicional() {
+    if (!adicionalPendiente) return;
+    if (adicionales.some((item) => item.idAdicional === adicionalPendiente)) {
+      toast.error("Ese adicional ya fue agregado");
+      return;
+    }
+    setAdicionales((current) => [
+      ...current,
+      {
+        key: `nuevo-adicional-${++nextAdicionalKey.current}`,
+        idAdicional: adicionalPendiente,
+        idTipoAdicional: "",
+      },
+    ]);
+    setAdicionalPendiente("");
+  }
+
+  function removeAdicional(key: string) {
+    setAdicionales((current) => current.filter((adicional) => adicional.key !== key));
+    setErrorAdicionales((current) =>
+      Object.fromEntries(Object.entries(current).filter(([itemKey]) => itemKey !== key)),
+    );
+  }
+
+  function updateTipoAdicional(key: string, value: string) {
+    setAdicionales((current) =>
+      current.map((adicional) =>
+        adicional.key === key ? { ...adicional, idTipoAdicional: value } : adicional,
+      ),
+    );
+    setErrorAdicionales((current) => ({ ...current, [key]: "" }));
   }
 
   function updateNovedad(
@@ -491,6 +652,9 @@ function PlanillaPage() {
     setLoadingLevels({ secretarias: false, direcciones: false, unidades: false, sectores: false });
     setEditing(null);
     setForm({ ...empty, idUdo: session?.idUdo ? String(session.idUdo) : "" });
+    setAdicionales([]);
+    setAdicionalPendiente("");
+    setErrorAdicionales({});
     setNovedades([]);
     setLoadingNovedades(false);
     setNovedadesReady(true);
@@ -519,6 +683,9 @@ function PlanillaPage() {
     setLoadingLevels({ secretarias: false, direcciones: false, unidades: false, sectores: false });
     setEditing(person);
     setForm(formFromLegajo(person, knownLegajo));
+    setAdicionales(additionalForms(knownLegajo?.adicionales));
+    setAdicionalPendiente("");
+    setErrorAdicionales({});
     setNovedades([]);
     setLoadingNovedades(true);
     setNovedadesReady(false);
@@ -588,6 +755,7 @@ function PlanillaPage() {
           idSector: sectorOptions,
         }));
         setForm(formFromLegajo(person, legajo));
+        setAdicionales(additionalForms(legajo.adicionales));
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudieron cargar los datos");
@@ -815,6 +983,18 @@ function PlanillaPage() {
     }
     const validationErrors = validate(form);
     const noveltyValidationErrors = transferRequest ? {} : validateNovedades(novedades);
+    const additionalErrors: Record<string, string> = {};
+    if (!transferRequest) {
+      for (const adicional of adicionales) {
+        const requiereTipo = catalogoTiposAdicionales.some(
+          (tipo) => tipo.estado && tipo.adicional.idAdicional === Number(adicional.idAdicional),
+        );
+        if (requiereTipo && !adicional.idTipoAdicional) {
+          additionalErrors[adicional.key] = "Seleccioná un tipo de adicional.";
+        }
+      }
+    }
+    setErrorAdicionales(additionalErrors);
     if (
       form.dni &&
       items.some((person) => person.dni === form.dni && person.idPersona !== editing?.idPersona)
@@ -825,9 +1005,14 @@ function PlanillaPage() {
     setNovedadErrors(noveltyValidationErrors);
     if (
       Object.keys(validationErrors).length > 0 ||
-      Object.keys(noveltyValidationErrors).length > 0
+      Object.keys(noveltyValidationErrors).length > 0 ||
+      Object.keys(additionalErrors).length > 0
     ) {
-      toast.error("Revisá los campos obligatorios y los datos de las novedades");
+      toast.error(
+        Object.keys(additionalErrors).length > 0
+          ? "Seleccioná el tipo correspondiente para cada adicional"
+          : "Revisá los campos obligatorios y los datos de las novedades",
+      );
       return;
     }
 
@@ -849,10 +1034,10 @@ function PlanillaPage() {
           await load();
           return;
         }
-        await personasApi.update(editing.idPersona, toRequest(form, novedades));
+        await personasApi.update(editing.idPersona, toRequest(form, novedades, adicionales));
         toast.success("Persona actualizada");
       } else {
-        const request = toRequest(form, novedades);
+        const request = toRequest(form, novedades, adicionales);
         if (newPersonTransfer && request.legajo) {
           request.legajo = { ...request.legajo, afectado: false, controlado: false };
         }
@@ -1028,6 +1213,44 @@ function PlanillaPage() {
           {...props}
           className={`${inputClass} ${props.className || ""}`}
         />
+        {error && (
+          <p id={`p-${field}-error`} className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  function renderDateWithMetric(
+    label: string,
+    field: FieldName,
+    metricLabel: string,
+    metricValue: string,
+    props: ComponentProps<typeof Input> = {},
+  ) {
+    const error = errors[field];
+    return (
+      <div className="space-y-1.5">
+        <Label htmlFor={`p-${field}`} className="text-xs font-medium text-foreground">
+          {label}
+        </Label>
+        <div className="flex items-center gap-2">
+          <Input
+            id={`p-${field}`}
+            value={form[field]}
+            onChange={(event) => set(field, formatDateTyping(event.target.value))}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `p-${field}-error` : undefined}
+            {...props}
+            className={`${inputClass} min-w-0 flex-1 ${props.className || ""}`}
+          />
+          <div className="min-w-[7.5rem] rounded-md border border-border bg-muted/50 px-2.5 py-2 text-center">
+            <p className="text-[10px] font-medium text-muted-foreground">{metricLabel}</p>
+            <p className="text-xs font-semibold text-foreground">{metricValue}</p>
+          </div>
+        </div>
+        <p className="text-[11px] text-muted-foreground">Formato: día/mes/año (dd/mm/aaaa).</p>
         {error && (
           <p id={`p-${field}-error`} className="text-xs text-destructive">
             {error}
@@ -1242,10 +1465,18 @@ function PlanillaPage() {
                   ],
                   "Seleccionar",
                 )}
-                {renderInput("Fecha de nacimiento", "fechaNacimiento", {
-                  type: "date",
-                  max: new Date().toISOString().slice(0, 10),
-                })}
+                {renderDateWithMetric(
+                  "Fecha de nacimiento",
+                  "fechaNacimiento",
+                  "Edad",
+                  calculateAge(form.fechaNacimiento),
+                  {
+                    type: "text",
+                    inputMode: "numeric",
+                    placeholder: "dd/mm/aaaa",
+                    maxLength: 10,
+                  },
+                )}
               </section>
             )}
 
@@ -1253,6 +1484,19 @@ function PlanillaPage() {
               <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground sm:col-span-2">
                 Datos del legajo
               </h2>
+              {!editing &&
+                renderDateWithMetric(
+                  "Fecha de ingreso",
+                  "fechaIngreso",
+                  "Antigüedad",
+                  calculateSeniority(form.fechaIngreso),
+                  {
+                    type: "text",
+                    inputMode: "numeric",
+                    placeholder: "dd/mm/aaaa",
+                    maxLength: 10,
+                  },
+                )}
               <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3 sm:col-span-2">
                 <Checkbox
                   id="p-afectado"
@@ -1438,6 +1682,145 @@ function PlanillaPage() {
                 </>
               )}
             </section>
+
+            {!transferRequest && (
+              <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-3 sm:col-span-2">
+                  <div>
+                    <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                      Adicionales
+                    </h2>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Podés agregar varios adicionales. Las categorías disponibles se cargan una sola vez.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
+                  <Select
+                    value={adicionalPendiente || "__none"}
+                    onValueChange={(value) => setAdicionalPendiente(value === "__none" ? "" : value)}
+                    disabled={catalogsLoading}
+                  >
+                    <SelectTrigger className={selectClass} aria-label="Categoría de adicional">
+                      <SelectValue placeholder="Seleccionar adicional" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none">Seleccionar adicional</SelectItem>
+                      {catalogoAdicionales
+                        .filter(
+                          (item) =>
+                            item.estado &&
+                            !adicionales.some(
+                              (adicional) => adicional.idAdicional === String(item.idAdicional),
+                            ),
+                        )
+                        .map((item) => (
+                          <SelectItem key={item.idAdicional} value={String(item.idAdicional)}>
+                            {item.descripcion}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={addAdicional}
+                    disabled={!adicionalPendiente}
+                  >
+                    <Plus className="mr-2 size-4" aria-hidden="true" />
+                    Agregar adicional
+                  </Button>
+                </div>
+                {adicionales.length === 0 ? (
+                  <p className="text-sm text-muted-foreground sm:col-span-2">
+                    No hay adicionales cargados.
+                  </p>
+                ) : (
+                  <div className="space-y-2 sm:col-span-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem] gap-2 px-1 text-xs font-medium text-muted-foreground">
+                      <span>Adicional</span>
+                      <span>Tipo de adicional</span>
+                      <span className="sr-only">Acciones</span>
+                    </div>
+                    {adicionales.map((adicional) => {
+                      const categoriaAdicional = catalogoAdicionales.find(
+                        (item) => String(item.idAdicional) === adicional.idAdicional,
+                      );
+                      const tipos = catalogoTiposAdicionales.filter(
+                        (item) =>
+                          item.adicional.idAdicional === Number(adicional.idAdicional) &&
+                          (item.estado ||
+                            String(item.idTipoAdicional) === adicional.idTipoAdicional),
+                      );
+                      const errorAdicional = errorAdicionales[adicional.key];
+                      return (
+                        <div
+                          key={adicional.key}
+                          className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-2 rounded-md border border-border bg-muted/30 p-2"
+                        >
+                          <span
+                            className="truncate text-sm text-foreground"
+                            title={categoriaAdicional?.descripcion ?? "Adicional inactivo"}
+                          >
+                            {categoriaAdicional?.descripcion ?? "Adicional inactivo"}
+                          </span>
+                          {tipos.length > 0 ? (
+                            <Select
+                              value={adicional.idTipoAdicional || "__none"}
+                              onValueChange={(value) =>
+                                updateTipoAdicional(adicional.key, value === "__none" ? "" : value)
+                              }
+                            >
+                              <SelectTrigger
+                                id={`p-tipo-adicional-${adicional.key}`}
+                                className={`${selectClass} h-9 min-w-0 text-xs`}
+                                aria-label={`Tipo de ${categoriaAdicional?.descripcion ?? "adicional"}`}
+                                aria-invalid={Boolean(errorAdicional)}
+                              >
+                                <SelectValue placeholder="Seleccionar tipo" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none">Seleccionar tipo</SelectItem>
+                                {tipos.map((tipoAdicional) => (
+                                  <SelectItem
+                                    key={tipoAdicional.idTipoAdicional}
+                                    value={String(tipoAdicional.idTipoAdicional)}
+                                  >
+                                    {tipoAdicional.descripcion}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <span
+                              className="truncate text-xs text-muted-foreground"
+                              title="Todavía no hay tipos registrados para este adicional"
+                            >
+                              Sin tipos registrados
+                            </span>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label={`Quitar ${categoriaAdicional?.descripcion ?? "adicional"}`}
+                            onClick={() => removeAdicional(adicional.key)}
+                          >
+                            <Trash className="size-4" aria-hidden="true" />
+                          </Button>
+                          {errorAdicional && (
+                            <p className="col-span-3 text-xs text-destructive" role="alert">
+                              {errorAdicional}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
 
             {!transferRequest && (
               <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
