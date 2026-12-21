@@ -3,6 +3,7 @@ package com.censoms.web;
 import com.censoms.dto.AuthRequest;
 import com.censoms.dto.AuthResponse;
 import com.censoms.dto.ChangePasswordRequest;
+import com.censoms.dto.RefreshRequest;
 import com.censoms.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +29,11 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody AuthRequest request) {
         return authService.login(request);
+    }
+
+    @PostMapping("/refresh")
+    public AuthResponse refresh(@Valid @RequestBody RefreshRequest request) {
+        return authService.refresh(request.getRefreshToken());
     }
 
     @GetMapping("/me")

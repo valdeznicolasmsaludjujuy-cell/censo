@@ -1,4 +1,4 @@
-import { getToken, signOut } from "@/lib/auth";
+import { getSession, renewSession } from "@/lib/auth";
 
 export const API_URL = import.meta.env["VITE_API_URL"] ?? "http://localhost:8080/api";
 
@@ -21,23 +21,44 @@ export class ApiError extends Error {
   }
 }
 
+function sessionUnavailable(path: string): never {
+  console.warn("[api] no se pudo renovar la sesión al llamar", path);
+  throw new ApiError({
+    status: 401,
+    mensaje: "No se pudo renovar la sesión. Reintentá la operación.",
+    campos: null,
+  });
+}
+
+function authHeaders(token: string, options: RequestInit): HeadersInit {
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+    ...(options.headers ?? {}),
+  };
+}
+
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
-  const response = await fetch(`${API_URL}${path}`, {
+  const renewed = await renewSession(false);
+  const currentToken = renewed?.token ?? getSession()?.token;
+  if (!currentToken) return sessionUnavailable(path);
+
+  let response = await fetch(`${API_URL}${path}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers ?? {}),
-    },
+    headers: authHeaders(currentToken, options),
   });
 
+  // Si el token venció entre la renovación y la llamada, lo renovamos y repetimos una vez.
   if (response.status === 401) {
-    await signOut();
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/auth")) {
-      window.location.href = "/auth";
-    }
+    const retryToken = (await renewSession(true))?.token;
+    if (!retryToken || retryToken === currentToken) return sessionUnavailable(path);
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: authHeaders(retryToken, options),
+    });
   }
+
+  if (response.status === 401) return sessionUnavailable(path);
 
   if (response.status === 204) return undefined as T;
 
@@ -187,6 +208,11 @@ export const personasApi = {
     apiRequest<Persona>("/personas", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: PersonaRequest) =>
     apiRequest<Persona>(`/personas/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  setControlado: (id: number, controlado: boolean) =>
+    apiRequest<Legajo>(`/personas/${id}/controlado`, {
+      method: "PATCH",
+      body: JSON.stringify({ controlado }),
+    }),
   remove: (id: number) => apiRequest<void>(`/personas/${id}`, { method: "DELETE" }),
 };
 

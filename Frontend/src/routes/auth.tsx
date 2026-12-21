@@ -134,7 +134,7 @@ function AuthPage() {
                 required
                 minLength={3}
                 maxLength={50}
-                pattern="[A-Za-z0-9._-]+"
+                pattern={"[A-Za-z0-9._\\-]+"}
                 placeholder="usuario"
                 autoComplete="username"
                 value={username}

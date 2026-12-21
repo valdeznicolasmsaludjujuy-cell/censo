@@ -278,7 +278,7 @@ function UsuariosPage() {
                   minLength={3}
                   maxLength={50}
                   autoComplete="username"
-                  pattern="[A-Za-z0-9._-]+"
+                  pattern={"[A-Za-z0-9._\\-]+"}
                   value={form.username}
                   onChange={(e) => setForm({ ...form, username: e.target.value })}
                 />

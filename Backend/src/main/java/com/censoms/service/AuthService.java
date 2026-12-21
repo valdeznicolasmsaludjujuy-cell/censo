@@ -42,8 +42,9 @@ public class AuthService {
                     new UsernamePasswordAuthenticationToken(
                             request.getUsername().toLowerCase().trim(), request.getPassword()));
             SecurityUser user = (SecurityUser) auth.getPrincipal();
-            String token = jwtService.generateToken(user);
-            return toResponse(token, user.getUsuario());
+            String token = jwtService.generateAccessToken(user);
+            String refreshToken = jwtService.generateRefreshToken(user);
+            return toResponse(token, refreshToken, user.getUsuario());
         } catch (Exception ex) {
             throw new BadCredentialsException("Credenciales inválidas");
         }
@@ -53,7 +54,24 @@ public class AuthService {
     public AuthResponse me(String username) {
         Usuario usuario = usuarioRepository.findByUsername(username.toLowerCase().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
-        return toResponse(null, usuario);
+        return toResponse(null, null, usuario);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthResponse refresh(String refreshToken) {
+        String username;
+        try {
+            username = jwtService.extractUsername(refreshToken);
+        } catch (Exception ex) {
+            throw new BadCredentialsException("Refresh token inválido");
+        }
+        Usuario usuario = usuarioRepository.findByUsername(username.toLowerCase().trim())
+                .orElseThrow(() -> new BadCredentialsException("Refresh token inválido"));
+        SecurityUser user = new SecurityUser(usuario);
+        if (!jwtService.isRefreshTokenValid(refreshToken, user)) {
+            throw new BadCredentialsException("Refresh token inválido o vencido");
+        }
+        return toResponse(jwtService.generateAccessToken(user), jwtService.generateRefreshToken(user), usuario);
     }
 
     @Transactional
@@ -71,7 +89,7 @@ public class AuthService {
         usuarioRepository.save(usuario);
     }
 
-    private AuthResponse toResponse(String token, Usuario usuario) {
+    private AuthResponse toResponse(String token, String refreshToken, Usuario usuario) {
         Set<String> roles = usuario.getRoles().stream().map(r -> r.getCodigo()).collect(Collectors.toSet());
         Set<String> permisos = usuario.getRoles().stream()
                 .flatMap(r -> r.getPermisos().stream())
@@ -81,6 +99,7 @@ public class AuthService {
                 || usuario.getRoles().stream().anyMatch(r -> "ADMIN".equals(r.getCodigo()));
         return new AuthResponse(
                 token,
+                refreshToken,
                 usuario.getUsername(),
                 usuario.getApellidoNombre(),
                 usuario.isMustChangePassword(),

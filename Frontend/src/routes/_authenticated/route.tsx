@@ -13,7 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { getSession, isAdmin, refreshSession, signOut, type Session } from "@/lib/auth";
+import { getSession, isAdmin, refreshSession, renewSession, signOut, type Session } from "@/lib/auth";
 
 const roleLabels: Record<string, string> = {
   ADMIN: "Administrador",
@@ -21,7 +21,8 @@ const roleLabels: Record<string, string> = {
 };
 
 export const Route = createFileRoute("/_authenticated")({
-  beforeLoad: () => {
+  beforeLoad: async () => {
+    await renewSession(false);
     const session = getSession();
 
     if (!session) throw redirect({ to: "/auth" });

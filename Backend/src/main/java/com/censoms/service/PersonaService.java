@@ -91,6 +91,12 @@ public class PersonaService {
     }
 
     @Transactional
+    public Legajo setControlado(Long id, boolean controlado) {
+        buscarPorId(id);
+        return legajoService.setControlado(id, controlado);
+    }
+
+    @Transactional
     public void eliminar(Long id) {
         Persona persona = buscarPorId(id);
         novedadService.eliminarPorPersona(id);

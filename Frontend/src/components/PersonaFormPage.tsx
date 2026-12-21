@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps, type FormEve
 import { differenceInMonths, differenceInYears } from "date-fns";
 import {
   ArrowsClockwise,
+  CheckCircle,
   DownloadSimple,
   MagnifyingGlass,
   PencilSimple,
@@ -9,7 +10,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
-import { getSession, hasPermiso, isAdmin } from "@/lib/auth";
+import { hasPermiso, isAdmin, useSession } from "@/lib/auth";
 import { compareSpanish, sortSelectOptions } from "@/lib/catalogs";
 import { formatIsoDate } from "@/lib/utils";
 import { exportExcel, exportPdf } from "@/lib/exportReports";
@@ -93,7 +94,6 @@ type FormState = {
   idFuncion: string;
   idDependencia: string;
   afectado: boolean;
-  controlado: boolean;
 };
 
 type FieldName = Exclude<keyof FormState, "afectado">;
@@ -138,7 +138,6 @@ const empty: FormState = {
   idFuncion: "",
   idDependencia: "",
   afectado: false,
-  controlado: false,
 };
 
 const emptyOptions: Options = {
@@ -336,7 +335,6 @@ function toRequest(
       ...(adicional.idTipoAdicional ? { idTipoAdicional: Number(adicional.idTipoAdicional) } : {}),
     })),
     afectado: form.afectado,
-    controlado: form.controlado,
   };
   const novedadesRequest: NovedadRequest[] = novedades.map((novedad) => ({
     ...(novedad.idNovedad === undefined ? {} : { idNovedad: novedad.idNovedad }),
@@ -380,12 +378,11 @@ function formFromLegajo(persona: Persona, legajo?: Legajo): FormState {
     idDependencia: relationId(legajo?.dependenciaRef, "idDependencia"),
     idTitulo: relationId(legajo?.titulo, "idTitulo"),
     afectado: legajo?.afectado === true,
-    controlado: legajo?.controlado === true,
   };
 }
 
 function PlanillaPage() {
-  const session = getSession();
+  const session = useSession();
   const canWrite = isAdmin(session) || hasPermiso(session, "PERSONAS_WRITE");
   const canDelete = isAdmin(session) || hasPermiso(session, "PERSONAS_DELETE");
   const { personas: items, legajos, loading, error: registryError, refresh } = useRegistryData();
@@ -397,6 +394,7 @@ function PlanillaPage() {
   const [transferDestinationId, setTransferDestinationId] = useState("");
   const [transferUdoOptions, setTransferUdoOptions] = useState<Option[]>([]);
   const [saving, setSaving] = useState(false);
+  const [controllingId, setControllingId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Persona | null>(null);
   const [form, setForm] = useState<FormState>(empty);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -430,6 +428,21 @@ function PlanillaPage() {
       await refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudieron cargar personas");
+    }
+  }
+
+  async function markControlled(person: Persona) {
+    setControllingId(person.idPersona);
+    try {
+      await personasApi.setControlado(person.idPersona, true);
+      await load();
+      toast.success("Registro movido a Datos controlados");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "No se pudo mover el registro a Datos controlados",
+      );
+    } finally {
+      setControllingId(null);
     }
   }
 
@@ -1397,6 +1410,18 @@ function PlanillaPage() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              onClick={() => void markControlled(person)}
+                              disabled={controllingId === person.idPersona}
+                              aria-label="Pasar a Datos controlados"
+                              title="Pasar a Datos controlados"
+                            >
+                              <CheckCircle className="h-4 w-4 text-emerald-600" />
+                            </Button>
+                          )}
+                          {canWrite && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
                               onClick={() => void openEdit(person)}
                               aria-label="Editar"
                             >
@@ -1662,23 +1687,6 @@ function PlanillaPage() {
                     options.idDependencia,
                     "Seleccionar",
                   )}
-                  <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3 sm:col-span-2">
-                    <Checkbox
-                      id="p-controlado"
-                      checked={form.controlado}
-                      onCheckedChange={(checked) =>
-                        setForm((current) => ({ ...current, controlado: checked === true }))
-                      }
-                    />
-                    <div className="space-y-1">
-                      <Label htmlFor="p-controlado" className="text-sm font-medium text-foreground">
-                        Controlado
-                      </Label>
-                      <p className="text-xs text-muted-foreground">
-                        Al guardar, el registro pasará al panel de Datos controlados.
-                      </p>
-                    </div>
-                  </div>
                 </>
               )}
             </section>

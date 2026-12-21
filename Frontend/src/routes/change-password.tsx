@@ -2,7 +2,7 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, CircleNotch, ShieldCheck } from "@phosphor-icons/react";
 import { toast } from "sonner";
-import { changePassword, getSession, signOut } from "@/lib/auth";
+import { changePassword, getSession } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,9 +39,8 @@ function ChangePasswordPage() {
     setSaving(true);
     try {
       await changePassword(currentPassword, password);
-      await signOut();
-      toast.success("Contraseña actualizada. Ingresá nuevamente con tu nueva contraseña.");
-      navigate({ to: "/auth" });
+      toast.success("Contraseña actualizada. Tu sesión sigue activa.");
+      navigate({ to: "/planilla" });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo actualizar la contraseña.");
     } finally {

@@ -176,6 +176,16 @@ public class LegajoService {
         return guardado;
     }
 
+    @Transactional
+    public Legajo setControlado(Long idPersona, boolean controlado) {
+        Legajo legajo = buscarPorPersona(idPersona)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No se encontró el legajo de la persona " + idPersona));
+        legajo.setControlado(controlado);
+        legajo.setControladoAt(controlado ? LocalDateTime.now() : null);
+        return legajoRepository.save(legajo);
+    }
+
     private List<LegajoAdicional> sincronizarAdicionales(
             Legajo legajo,
             List<LegajoAdicionalRequest> solicitudes) {
