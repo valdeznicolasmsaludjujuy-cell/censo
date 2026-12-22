@@ -141,6 +141,7 @@ public class LegajoService {
             if (request.getFechaDesde() != null) {
                 legajo.setFechaDesde(request.getFechaDesde());
             }
+            legajo.setFechaHasta(request.getFechaHasta());
             if (request.getAdicionales() != null) {
                 legajo.setAdicionales(sincronizarAdicionales(legajo, request.getAdicionales()));
             }
@@ -167,6 +168,10 @@ public class LegajoService {
         }
         if (legajo.isAfectado() && legajo.getUdo() == null) {
             throw new IllegalArgumentException("Seleccioná una UDO para marcar el legajo como afectado");
+        }
+        if (legajo.getFechaHasta() != null && legajo.getFechaDesde() != null
+                && legajo.getFechaHasta().isBefore(legajo.getFechaDesde())) {
+            throw new IllegalArgumentException("La fecha de baja no puede ser anterior a la fecha de ingreso");
         }
         validarJerarquia(legajo);
         Legajo guardado = legajoRepository.save(legajo);

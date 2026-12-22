@@ -19,6 +19,7 @@ public class LegajoRequest {
     private Boolean afectado;
     private Boolean controlado;
     private LocalDate fechaDesde;
+    private LocalDate fechaHasta;
     private List<LegajoAdicionalRequest> adicionales;
 
     public Long getIdUdo() { return idUdo; }
@@ -49,6 +50,8 @@ public class LegajoRequest {
     public void setControlado(Boolean controlado) { this.controlado = controlado; }
     public LocalDate getFechaDesde() { return fechaDesde; }
     public void setFechaDesde(LocalDate fechaDesde) { this.fechaDesde = fechaDesde; }
+    public LocalDate getFechaHasta() { return fechaHasta; }
+    public void setFechaHasta(LocalDate fechaHasta) { this.fechaHasta = fechaHasta; }
     public List<LegajoAdicionalRequest> getAdicionales() { return adicionales; }
     public void setAdicionales(List<LegajoAdicionalRequest> adicionales) { this.adicionales = adicionales; }
 
@@ -57,6 +60,7 @@ public class LegajoRequest {
                 || idSector != null || idRelacionLaboral != null || idCategoria != null
                 || idAgrupamiento != null || idFuncion != null || idDependencia != null
                 || idTitulo != null || Boolean.TRUE.equals(afectado) || controlado != null
-                || fechaDesde != null || (adicionales != null && !adicionales.isEmpty());
+                || fechaDesde != null || fechaHasta != null
+                || (adicionales != null && !adicionales.isEmpty());
     }
 }

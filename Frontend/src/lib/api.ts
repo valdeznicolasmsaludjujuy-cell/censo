@@ -140,6 +140,7 @@ export interface LegajoRequest {
   idDependencia?: number | undefined;
   idTitulo?: number | undefined;
   fechaDesde?: string | undefined;
+  fechaHasta?: string | undefined;
   adicionales?: LegajoAdicionalRequest[] | undefined;
 }
 
@@ -165,6 +166,7 @@ export interface Legajo {
   idLegajo: number;
   persona: { idPersona: number };
   fechaDesde?: string | null;
+  fechaHasta?: string | null;
   afectado: boolean;
   controlado: boolean;
   controladoAt?: string | null;

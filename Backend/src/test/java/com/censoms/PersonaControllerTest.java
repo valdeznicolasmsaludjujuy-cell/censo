@@ -437,6 +437,70 @@ class PersonaControllerTest {
     }
 
     @Test
+    void guardaYActualizaFechaDeBajaDelLegajo() throws Exception {
+        PersonaRequest alta = new PersonaRequest();
+        alta.setApellidoNombre("Gómez, Ana");
+        alta.setDni("34567890");
+        LegajoRequest legajo = new LegajoRequest();
+        legajo.setFechaDesde(LocalDate.of(2020, 3, 1));
+        legajo.setFechaHasta(LocalDate.of(2024, 5, 15));
+        alta.setLegajo(legajo);
+
+        MvcResult resultado = mockMvc.perform(post("/api/personas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(alta)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long idPersona = objectMapper.readTree(resultado.getResponse().getContentAsString())
+                .get("idPersona").asLong();
+
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fechaDesde").value("2020-03-01"))
+                .andExpect(jsonPath("$.fechaHasta").value("2024-05-15"));
+
+        PersonaRequest actualizacion = new PersonaRequest();
+        actualizacion.setApellidoNombre("Gómez, Ana");
+        actualizacion.setDni("34567890");
+        LegajoRequest legajoActualizado = new LegajoRequest();
+        legajoActualizado.setFechaDesde(LocalDate.of(2020, 3, 1));
+        legajoActualizado.setFechaHasta(LocalDate.of(2025, 1, 31));
+        actualizacion.setLegajo(legajoActualizado);
+
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(actualizacion)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fechaHasta").value("2025-01-31"));
+
+        LegajoRequest bajaInvalida = new LegajoRequest();
+        bajaInvalida.setFechaDesde(LocalDate.of(2020, 3, 1));
+        bajaInvalida.setFechaHasta(LocalDate.of(2019, 1, 1));
+        actualizacion.setLegajo(bajaInvalida);
+
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(actualizacion)))
+                .andExpect(status().isBadRequest());
+
+        LegajoRequest sinBaja = new LegajoRequest();
+        sinBaja.setFechaDesde(LocalDate.of(2020, 3, 1));
+        actualizacion.setLegajo(sinBaja);
+
+        mockMvc.perform(put("/api/personas/{id}", idPersona)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(actualizacion)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/legajos/persona/{idPersona}", idPersona))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fechaHasta").doesNotExist());
+    }
+
+    @Test
     void guardaActualizaYEliminaMultiplesCategoriasDeAdicionales() throws Exception {
         Adicional mayorHorario = crearAdicional("Mayor Horario");
         Adicional titulo = crearAdicional("Adicional por título");

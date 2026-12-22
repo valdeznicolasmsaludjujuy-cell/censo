@@ -28,7 +28,6 @@ import {
   relacionesLaboralesApi,
   secretariasApi,
   sectoresApi,
-  tiposNovedadApi,
   tiposAdicionalesApi,
   trasladosUdoApi,
   titulosApi,
@@ -37,10 +36,8 @@ import {
   type Categoria,
   type AdicionalCatalogo,
   type LegajoAdicional,
-  type LegajoAdicionalRequest,
   type Legajo,
   type LegajoRequest,
-  type NovedadRequest,
   type Persona,
   type PersonaRequest,
   type TipoAdicionalCatalogo,
@@ -63,7 +60,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -80,6 +76,7 @@ type FormState = {
   sexo: string;
   fechaNacimiento: string;
   fechaIngreso: string;
+  fechaBaja: string;
   titulo: string;
   idTitulo: string;
   idUdo: string;
@@ -98,19 +95,21 @@ type FormState = {
 
 type FieldName = Exclude<keyof FormState, "afectado">;
 type Option = { value: string; label: string };
-type OptionName = Exclude<FieldName, "idCategoria"> | "idTipoNovedad";
-type Options = Record<OptionName, Option[]>;
+type SelectField =
+  | "sexo"
+  | "idTitulo"
+  | "idUdo"
+  | "idSecretaria"
+  | "idDireccion"
+  | "idUnidad"
+  | "idSector"
+  | "idRelacionLaboral"
+  | "idEscalafon"
+  | "idAgrupamiento"
+  | "idFuncion"
+  | "idDependencia";
+type Options = Record<SelectField, Option[]>;
 type Errors = Partial<Record<FieldName, string>>;
-type NovedadField = "idTipoNovedad" | "fechaDesde" | "fechaHasta";
-type NovedadForm = {
-  key: string;
-  idNovedad?: number;
-  idTipoNovedad: string;
-  fechaDesde: string;
-  fechaHasta: string;
-  observaciones: string;
-};
-type NovedadErrors = Record<string, Partial<Record<NovedadField, string>>>;
 type AdicionalForm = {
   key: string;
   idAdicional: string;
@@ -124,6 +123,7 @@ const empty: FormState = {
   sexo: "",
   fechaNacimiento: "",
   fechaIngreso: "",
+  fechaBaja: "",
   titulo: "",
   idTitulo: "",
   idUdo: "",
@@ -141,12 +141,7 @@ const empty: FormState = {
 };
 
 const emptyOptions: Options = {
-  apellidoNombre: [],
-  dni: [],
-  cuil: [],
   sexo: [],
-  fechaNacimiento: [],
-  titulo: [],
   idTitulo: [],
   idUdo: [],
   idSecretaria: [],
@@ -158,7 +153,6 @@ const emptyOptions: Options = {
   idAgrupamiento: [],
   idFuncion: [],
   idDependencia: [],
-  idTipoNovedad: [],
 };
 
 const fieldNames: FieldName[] = Object.keys(empty).filter(
@@ -209,20 +203,16 @@ function validate(form: FormState): Errors {
   if (form.fechaIngreso && !parseDateDisplay(form.fechaIngreso)) {
     errors.fechaIngreso = "Ingresá la fecha en formato dd/mm/aaaa";
   }
-  return errors;
-}
-
-function validateNovedades(novedades: NovedadForm[]): NovedadErrors {
-  const errors: NovedadErrors = {};
-  for (const novedad of novedades) {
-    const itemErrors: Partial<Record<NovedadField, string>> = {};
-    if (!novedad.idTipoNovedad) itemErrors.idTipoNovedad = "Seleccioná el tipo de novedad";
-    if (!novedad.fechaDesde) itemErrors.fechaDesde = "La fecha desde es obligatoria";
-    if (!novedad.fechaHasta) itemErrors.fechaHasta = "La fecha hasta es obligatoria";
-    if (novedad.fechaDesde && novedad.fechaHasta && novedad.fechaHasta < novedad.fechaDesde) {
-      itemErrors.fechaHasta = "La fecha hasta no puede ser anterior a la fecha desde";
+  if (form.fechaBaja) {
+    const bajaDate = parseDateDisplay(form.fechaBaja);
+    if (!bajaDate) {
+      errors.fechaBaja = "Ingresá la fecha en formato dd/mm/aaaa";
+    } else {
+      const ingresoDate = parseDateDisplay(form.fechaIngreso);
+      if (ingresoDate && bajaDate < ingresoDate) {
+        errors.fechaBaja = "La fecha de baja no puede ser anterior a la fecha de ingreso";
+      }
     }
-    if (Object.keys(itemErrors).length > 0) errors[novedad.key] = itemErrors;
   }
   return errors;
 }
@@ -233,15 +223,6 @@ function isValidCuil(value: string): boolean {
 
 function idOrUndefined(value: string): number | undefined {
   return value ? Number(value) : undefined;
-}
-
-function countCalendarDaysInclusive(fechaDesde: string, fechaHasta: string): number | null {
-  if (!fechaDesde || !fechaHasta || fechaHasta < fechaDesde) return null;
-  const desde = Date.parse(`${fechaDesde}T00:00:00Z`);
-  const hasta = Date.parse(`${fechaHasta}T00:00:00Z`);
-  return Number.isFinite(desde) && Number.isFinite(hasta)
-    ? Math.floor((hasta - desde) / 86_400_000) + 1
-    : null;
 }
 
 function parseDateDisplay(value: string): Date | null {
@@ -296,14 +277,15 @@ function calculateAge(value: string): string {
   return `${years} ${years === 1 ? "año" : "años"}`;
 }
 
-function calculateSeniority(value: string): string {
+function calculateSeniority(value: string, hasta?: string): string {
   const admissionDate = parseDateDisplay(value);
   if (!admissionDate) return value ? "Fecha inválida" : "Sin calcular";
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (admissionDate > today) return "Fecha futura";
+  const endDate = hasta ? parseDateDisplay(hasta) : new Date();
+  if (!endDate) return "Fecha inválida";
+  endDate.setHours(0, 0, 0, 0);
+  if (admissionDate > endDate) return hasta ? "Fecha inválida" : "Fecha futura";
 
-  const totalMonths = differenceInMonths(today, admissionDate);
+  const totalMonths = differenceInMonths(endDate, admissionDate);
   const years = Math.floor(totalMonths / 12);
   const months = totalMonths % 12;
   if (years === 0 && months === 0) return "Menos de 1 mes";
@@ -312,11 +294,7 @@ function calculateSeniority(value: string): string {
   return `${years} ${years === 1 ? "año" : "años"} y ${months} ${months === 1 ? "mes" : "meses"}`;
 }
 
-function toRequest(
-  form: FormState,
-  novedades: NovedadForm[],
-  adicionales: AdicionalForm[],
-): PersonaRequest {
+function toRequest(form: FormState, adicionales: AdicionalForm[]): PersonaRequest {
   const legajo: LegajoRequest = {
     idUdo: idOrUndefined(form.idUdo),
     idSecretaria: idOrUndefined(form.idSecretaria),
@@ -330,19 +308,13 @@ function toRequest(
     idDependencia: idOrUndefined(form.idDependencia),
     idTitulo: idOrUndefined(form.idTitulo),
     fechaDesde: displayDateToIso(form.fechaIngreso),
+    fechaHasta: displayDateToIso(form.fechaBaja),
     adicionales: adicionales.map((adicional) => ({
       idAdicional: Number(adicional.idAdicional),
       ...(adicional.idTipoAdicional ? { idTipoAdicional: Number(adicional.idTipoAdicional) } : {}),
     })),
     afectado: form.afectado,
   };
-  const novedadesRequest: NovedadRequest[] = novedades.map((novedad) => ({
-    ...(novedad.idNovedad === undefined ? {} : { idNovedad: novedad.idNovedad }),
-    idTipoNovedad: Number(novedad.idTipoNovedad),
-    fechaDesde: novedad.fechaDesde,
-    fechaHasta: novedad.fechaHasta,
-    observaciones: novedad.observaciones.trim() || undefined,
-  }));
   return {
     apellidoNombre: form.apellidoNombre.trim(),
     dni: form.dni,
@@ -351,7 +323,6 @@ function toRequest(
     fechaNacimiento: displayDateToIso(form.fechaNacimiento),
     titulo: form.titulo || undefined,
     legajo,
-    novedades: novedadesRequest,
   };
 }
 
@@ -364,6 +335,7 @@ function formFromLegajo(persona: Persona, legajo?: Legajo): FormState {
     sexo: persona.sexo || "",
     fechaNacimiento: isoDateToDisplay(persona.fechaNacimiento),
     fechaIngreso: isoDateToDisplay(legajo?.fechaDesde),
+    fechaBaja: isoDateToDisplay(legajo?.fechaHasta),
     titulo: persona.titulo || "",
     idUdo: relationId(legajo?.udo, "idUdo"),
     idSecretaria: relationId(legajo?.secretaria, "idSecretaria"),
@@ -405,10 +377,6 @@ function PlanillaPage() {
   const [adicionales, setAdicionales] = useState<AdicionalForm[]>([]);
   const [adicionalPendiente, setAdicionalPendiente] = useState("");
   const [errorAdicionales, setErrorAdicionales] = useState<Record<string, string>>({});
-  const [novedades, setNovedades] = useState<NovedadForm[]>([]);
-  const [loadingNovedades, setLoadingNovedades] = useState(false);
-  const [novedadesReady, setNovedadesReady] = useState(true);
-  const [novedadErrors, setNovedadErrors] = useState<NovedadErrors>({});
   const [errors, setErrors] = useState<Errors>({});
   const [options, setOptions] = useState<Options>(emptyOptions);
   const [catalogsLoading, setCatalogsLoading] = useState(true);
@@ -419,8 +387,6 @@ function PlanillaPage() {
     sectores: false,
   });
   const cascadeRequest = useRef(0);
-  const noveltyRequest = useRef(0);
-  const nextNovedadKey = useRef(0);
   const nextAdicionalKey = useRef(0);
 
   async function load() {
@@ -457,7 +423,6 @@ function PlanillaPage() {
       funcionesApi.list(),
       dependenciasApi.list(),
       titulosApi.list(),
-      tiposNovedadApi.list(),
       adicionalesApi.list(),
       tiposAdicionalesApi.list(),
     ])
@@ -471,7 +436,6 @@ function PlanillaPage() {
           funciones,
           dependencias,
           titulos,
-          tiposNovedad,
           adicionalesCatalogo,
           tiposAdicionalesCatalogo,
         ]) => {
@@ -490,7 +454,6 @@ function PlanillaPage() {
             idFuncion: optionList(funciones, "idFuncion", "descripcion"),
             idDependencia: optionList(dependencias, "idDependencia", "descripcion"),
             idTitulo: optionList(titulos, "idTitulo", "descripcion"),
-            idTipoNovedad: optionList(tiposNovedad, "idTipoNovedad", "descripcion"),
           }));
           setCategorias(categorias);
           setCatalogoAdicionales(
@@ -570,7 +533,13 @@ function PlanillaPage() {
     }
     setExporting(format);
     try {
-      if (format === "excel") await exportExcel(items, legajos);
+      if (format === "excel") {
+        const [catalogoAdicionales, catalogoTipos] = await Promise.all([
+          adicionalesApi.list(),
+          tiposAdicionalesApi.list(),
+        ]);
+        await exportExcel(items, legajos, catalogoAdicionales, catalogoTipos);
+      }
       else await exportPdf(items, legajos);
       toast.success(format === "excel" ? "Reporte Excel descargado" : "Reporte PDF descargado");
     } catch (error) {
@@ -583,14 +552,6 @@ function PlanillaPage() {
   function set<K extends FieldName>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
-  }
-
-  function addNovedad() {
-    const key = `nueva-novedad-${++nextNovedadKey.current}`;
-    setNovedades((current) => [
-      ...current,
-      { key, idTipoNovedad: "", fechaDesde: "", fechaHasta: "", observaciones: "" },
-    ]);
   }
 
   function addAdicional() {
@@ -626,32 +587,8 @@ function PlanillaPage() {
     setErrorAdicionales((current) => ({ ...current, [key]: "" }));
   }
 
-  function updateNovedad(
-    key: string,
-    field: keyof Omit<NovedadForm, "key" | "idNovedad">,
-    value: string,
-  ) {
-    setNovedades((current) =>
-      current.map((novedad) => (novedad.key === key ? { ...novedad, [field]: value } : novedad)),
-    );
-    if (field !== "observaciones") {
-      setNovedadErrors((current) => ({
-        ...current,
-        [key]: { ...current[key], [field]: undefined },
-      }));
-    }
-  }
-
-  function removeNovedad(key: string) {
-    setNovedades((current) => current.filter((novedad) => novedad.key !== key));
-    setNovedadErrors((current) =>
-      Object.fromEntries(Object.entries(current).filter(([itemKey]) => itemKey !== key)),
-    );
-  }
-
   function openCreate() {
     cascadeRequest.current += 1;
-    noveltyRequest.current += 1;
     setTransferRequest(false);
     setNewPersonTransfer(false);
     setTransferDestinationId("");
@@ -662,10 +599,6 @@ function PlanillaPage() {
     setAdicionales([]);
     setAdicionalPendiente("");
     setErrorAdicionales({});
-    setNovedades([]);
-    setLoadingNovedades(false);
-    setNovedadesReady(true);
-    setNovedadErrors({});
     setOptions((current) => ({
       ...current,
       idSecretaria: [],
@@ -681,7 +614,6 @@ function PlanillaPage() {
   async function openEdit(person: Persona) {
     cascadeRequest.current += 1;
     const requestId = cascadeRequest.current;
-    const noveltyRequestId = ++noveltyRequest.current;
     setTransferRequest(false);
     setNewPersonTransfer(false);
     setTransferDestinationId("");
@@ -693,10 +625,6 @@ function PlanillaPage() {
     setAdicionales(additionalForms(knownLegajo?.adicionales));
     setAdicionalPendiente("");
     setErrorAdicionales({});
-    setNovedades([]);
-    setLoadingNovedades(true);
-    setNovedadesReady(false);
-    setNovedadErrors({});
     setErrors({});
     setOptions((current) => ({
       ...current,
@@ -707,23 +635,7 @@ function PlanillaPage() {
     }));
     setOpen(true);
     try {
-      const [legajo, novedadesRegistradas] = await Promise.all([
-        knownLegajo ? Promise.resolve(knownLegajo) : personasApi.getLegajo(person.idPersona),
-        personasApi.listNovedades(person.idPersona),
-      ]);
-      if (noveltyRequestId === noveltyRequest.current) {
-        setNovedades(
-          novedadesRegistradas.map((novedad) => ({
-            key: `novedad-registrada-${novedad.idNovedad}`,
-            idNovedad: novedad.idNovedad,
-            idTipoNovedad: String(novedad.idTipoNovedad),
-            fechaDesde: novedad.fechaDesde,
-            fechaHasta: novedad.fechaHasta,
-            observaciones: novedad.observaciones || "",
-          })),
-        );
-        setNovedadesReady(true);
-      }
+      const legajo = knownLegajo ?? (await personasApi.getLegajo(person.idPersona));
       if (requestId !== cascadeRequest.current) return;
       if (!legajo) return;
       const [udoRows, secretarias, direcciones, unidades, sectores] = await Promise.all([
@@ -766,10 +678,6 @@ function PlanillaPage() {
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudieron cargar los datos");
-    } finally {
-      if (noveltyRequestId === noveltyRequest.current) {
-        setLoadingNovedades(false);
-      }
     }
   }
 
@@ -982,14 +890,7 @@ function PlanillaPage() {
       toast.error("Seleccioná una UDO destino diferente a la actual");
       return;
     }
-    if (editing && !novedadesReady && !transferRequest) {
-      toast.error(
-        "No se pudieron cargar las novedades; volvé a abrir el registro antes de guardar",
-      );
-      return;
-    }
     const validationErrors = validate(form);
-    const noveltyValidationErrors = transferRequest ? {} : validateNovedades(novedades);
     const additionalErrors: Record<string, string> = {};
     if (!transferRequest) {
       for (const adicional of adicionales) {
@@ -1009,16 +910,11 @@ function PlanillaPage() {
       validationErrors.dni = "Ya existe una persona con este DNI";
     }
     setErrors(validationErrors);
-    setNovedadErrors(noveltyValidationErrors);
-    if (
-      Object.keys(validationErrors).length > 0 ||
-      Object.keys(noveltyValidationErrors).length > 0 ||
-      Object.keys(additionalErrors).length > 0
-    ) {
+    if (Object.keys(validationErrors).length > 0 || Object.keys(additionalErrors).length > 0) {
       toast.error(
         Object.keys(additionalErrors).length > 0
           ? "Seleccioná el tipo correspondiente para cada adicional"
-          : "Revisá los campos obligatorios y los datos de las novedades",
+          : "Revisá los campos obligatorios",
       );
       return;
     }
@@ -1034,17 +930,17 @@ function PlanillaPage() {
         ) {
           await trasladosUdoApi.request(editing.idPersona, Number(form.idUdo));
           toast.success(
-            "Traslado solicitado. Los campos y novedades podrán editarse cuando la UDO destino lo acepte.",
+            "Traslado solicitado. Los campos podrán editarse cuando la UDO destino lo acepte.",
           );
           setTransferRequest(false);
           setOpen(false);
           await load();
           return;
         }
-        await personasApi.update(editing.idPersona, toRequest(form, novedades, adicionales));
+        await personasApi.update(editing.idPersona, toRequest(form, adicionales));
         toast.success("Persona actualizada");
       } else {
-        const request = toRequest(form, novedades, adicionales);
+        const request = toRequest(form, adicionales);
         if (newPersonTransfer && request.legajo) {
           request.legajo = { ...request.legajo, afectado: false, controlado: false };
         }
@@ -1086,22 +982,11 @@ function PlanillaPage() {
           toast.error(error.message);
         } else if (error.campos) {
           const fieldErrors: Errors = {};
-          const itemErrors: NovedadErrors = {};
           for (const field of fieldNames) {
             const message = error.campos[field];
             if (message) fieldErrors[field] = message;
           }
-          for (const [path, message] of Object.entries(error.campos)) {
-            const match = /^novedades\[(\d+)\]\.(idTipoNovedad|fechaDesde|fechaHasta)$/.exec(path);
-            if (!match) continue;
-            const novedad = novedades[Number(match[1])];
-            const field = match[2];
-            if (field !== "idTipoNovedad" && field !== "fechaDesde" && field !== "fechaHasta")
-              continue;
-            if (novedad) itemErrors[novedad.key] = { ...itemErrors[novedad.key], [field]: message };
-          }
           setErrors((current) => ({ ...current, ...fieldErrors }));
-          setNovedadErrors((current) => ({ ...current, ...itemErrors }));
           toast.error("Revisá los campos marcados");
         } else {
           toast.error(error.message);
@@ -1220,6 +1105,36 @@ function PlanillaPage() {
           {...props}
           className={`${inputClass} ${props.className || ""}`}
         />
+        {error && (
+          <p id={`p-${field}-error`} className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  function renderDateInput(
+    label: string,
+    field: FieldName,
+    props: ComponentProps<typeof Input> = {},
+  ) {
+    const error = errors[field];
+    return (
+      <div className="space-y-1.5">
+        <Label htmlFor={`p-${field}`} className="text-xs font-medium text-foreground">
+          {label}
+        </Label>
+        <Input
+          id={`p-${field}`}
+          value={form[field]}
+          onChange={(event) => set(field, formatDateTyping(event.target.value))}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `p-${field}-error` : undefined}
+          {...props}
+          className={`${inputClass} ${props.className || ""}`}
+        />
+        <p className="text-[11px] text-muted-foreground">Formato: día/mes/año (dd/mm/aaaa).</p>
         {error && (
           <p id={`p-${field}-error`} className="text-xs text-destructive">
             {error}
@@ -1503,19 +1418,28 @@ function PlanillaPage() {
               <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground sm:col-span-2">
                 Datos del legajo
               </h2>
-              {!editing &&
-                renderDateWithMetric(
-                  "Fecha de ingreso",
-                  "fechaIngreso",
-                  "Antigüedad",
-                  calculateSeniority(form.fechaIngreso),
-                  {
+              {!transferRequest && (
+                <>
+                  {renderDateWithMetric(
+                    "Fecha de ingreso (fecha desde)",
+                    "fechaIngreso",
+                    "Antigüedad",
+                    calculateSeniority(form.fechaIngreso, form.fechaBaja),
+                    {
+                      type: "text",
+                      inputMode: "numeric",
+                      placeholder: "dd/mm/aaaa",
+                      maxLength: 10,
+                    },
+                  )}
+                  {renderDateInput("Fecha de baja", "fechaBaja", {
                     type: "text",
                     inputMode: "numeric",
                     placeholder: "dd/mm/aaaa",
                     maxLength: 10,
-                  },
-                )}
+                  })}
+                </>
+              )}
               <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3 sm:col-span-2">
                 <Checkbox
                   id="p-afectado"
@@ -1824,173 +1748,6 @@ function PlanillaPage() {
               </section>
             )}
 
-            {!transferRequest && (
-              <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-                <div className="flex items-center justify-between gap-3 sm:col-span-2">
-                  <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                    Novedades
-                  </h2>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={addNovedad}
-                    disabled={loadingNovedades || (Boolean(editing) && !novedadesReady)}
-                  >
-                    <Plus className="mr-2 size-4" aria-hidden="true" />
-                    Agregar novedad
-                  </Button>
-                </div>
-                {loadingNovedades ? (
-                  <p className="text-sm text-muted-foreground sm:col-span-2">
-                    Cargando novedades registradas...
-                  </p>
-                ) : editing && !novedadesReady ? (
-                  <p className="text-sm text-destructive sm:col-span-2" role="alert">
-                    No se pudieron cargar las novedades. Cerrá el formulario y volvé a abrirlo antes
-                    de guardar.
-                  </p>
-                ) : editing && novedades.length === 0 ? (
-                  <p className="text-sm text-muted-foreground sm:col-span-2">
-                    Esta persona no tiene novedades registradas.
-                  </p>
-                ) : null}
-                {novedades.map((novedad, index) => {
-                  const itemErrors = novedadErrors[novedad.key];
-                  const typeId = `p-novedad-${novedad.key}-tipo`;
-                  const desdeId = `p-novedad-${novedad.key}-desde`;
-                  const hastaId = `p-novedad-${novedad.key}-hasta`;
-                  const days = countCalendarDaysInclusive(novedad.fechaDesde, novedad.fechaHasta);
-                  return (
-                    <div
-                      key={novedad.key}
-                      className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:col-span-2 sm:grid-cols-2"
-                    >
-                      <div className="flex items-center justify-between sm:col-span-2">
-                        <p className="text-sm font-semibold text-foreground">Novedad {index + 1}</p>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Quitar novedad ${index + 1}`}
-                          onClick={() => removeNovedad(novedad.key)}
-                        >
-                          <Trash className="size-4" aria-hidden="true" />
-                        </Button>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor={typeId} className="text-xs font-medium text-foreground">
-                          Tipo de novedad *
-                        </Label>
-                        <Select
-                          value={novedad.idTipoNovedad || "__none"}
-                          onValueChange={(value) =>
-                            updateNovedad(
-                              novedad.key,
-                              "idTipoNovedad",
-                              value === "__none" ? "" : value,
-                            )
-                          }
-                          disabled={catalogsLoading}
-                        >
-                          <SelectTrigger
-                            id={typeId}
-                            className={selectClass}
-                            aria-invalid={Boolean(itemErrors?.idTipoNovedad)}
-                            aria-describedby={
-                              itemErrors?.idTipoNovedad ? `${typeId}-error` : undefined
-                            }
-                          >
-                            <SelectValue placeholder="Seleccionar" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none">Seleccionar</SelectItem>
-                            {sortSelectOptions(options.idTipoNovedad).map((option) => (
-                              <SelectItem key={option.value} value={option.value}>
-                                {option.label || option.value}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        {itemErrors?.idTipoNovedad && (
-                          <p id={`${typeId}-error`} className="text-xs text-destructive">
-                            {itemErrors.idTipoNovedad}
-                          </p>
-                        )}
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor={desdeId} className="text-xs font-medium text-foreground">
-                          Fecha desde *
-                        </Label>
-                        <Input
-                          id={desdeId}
-                          type="date"
-                          required
-                          value={novedad.fechaDesde}
-                          onChange={(event) =>
-                            updateNovedad(novedad.key, "fechaDesde", event.target.value)
-                          }
-                          className={inputClass}
-                          aria-invalid={Boolean(itemErrors?.fechaDesde)}
-                          aria-describedby={itemErrors?.fechaDesde ? `${desdeId}-error` : undefined}
-                        />
-                        {itemErrors?.fechaDesde && (
-                          <p id={`${desdeId}-error`} className="text-xs text-destructive">
-                            {itemErrors.fechaDesde}
-                          </p>
-                        )}
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor={hastaId} className="text-xs font-medium text-foreground">
-                          Fecha hasta *
-                        </Label>
-                        <Input
-                          id={hastaId}
-                          type="date"
-                          required
-                          min={novedad.fechaDesde || undefined}
-                          value={novedad.fechaHasta}
-                          onChange={(event) =>
-                            updateNovedad(novedad.key, "fechaHasta", event.target.value)
-                          }
-                          className={inputClass}
-                          aria-invalid={Boolean(itemErrors?.fechaHasta)}
-                          aria-describedby={itemErrors?.fechaHasta ? `${hastaId}-error` : undefined}
-                        />
-                        {itemErrors?.fechaHasta && (
-                          <p id={`${hastaId}-error`} className="text-xs text-destructive">
-                            {itemErrors.fechaHasta}
-                          </p>
-                        )}
-                      </div>
-                      <p className="self-end pb-2 text-sm text-foreground">
-                        Días calendario:{" "}
-                        <span className="font-semibold text-sky-300">
-                          {days ?? "Completá las fechas"}
-                        </span>
-                      </p>
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <Label
-                          htmlFor={`p-novedad-${novedad.key}-observaciones`}
-                          className="text-xs font-medium text-foreground"
-                        >
-                          Observaciones
-                        </Label>
-                        <Textarea
-                          id={`p-novedad-${novedad.key}-observaciones`}
-                          value={novedad.observaciones}
-                          onChange={(event) =>
-                            updateNovedad(novedad.key, "observaciones", event.target.value)
-                          }
-                          className={inputClass}
-                          rows={3}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </section>
-            )}
-
             <DialogFooter className="border-t border-border pt-4">
               <Button
                 type="button"
@@ -2002,10 +1759,7 @@ function PlanillaPage() {
               </Button>
               <Button
                 type="submit"
-                disabled={
-                  saving ||
-                  (!transferRequest && (loadingNovedades || (Boolean(editing) && !novedadesReady)))
-                }
+                disabled={saving}
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {saving
