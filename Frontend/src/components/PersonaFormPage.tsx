@@ -570,13 +570,7 @@ function PlanillaPage() {
     }
     setExporting(format);
     try {
-      if (format === "excel") {
-        const [catalogoAdicionales, catalogoTipos] = await Promise.all([
-          adicionalesApi.list(),
-          tiposAdicionalesApi.list(),
-        ]);
-        await exportExcel(items, legajos, catalogoAdicionales, catalogoTipos);
-      }
+      if (format === "excel") await exportExcel(items, legajos);
       else await exportPdf(items, legajos);
       toast.success(format === "excel" ? "Reporte Excel descargado" : "Reporte PDF descargado");
     } catch (error) {
